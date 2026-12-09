@@ -217,17 +217,6 @@ function cpuOfList(list) {
 // 게임용 CPU 지수: 단일 코어 60% + 전체 40% (게임은 단일 코어 영향이 큼)
 function cpuIndex(c) { return c ? 0.6 * (c.single / 2500) + 0.4 * (c.multi / 10000) : null; }
 // 게임 fps용: 게임은 8코어(16스레드) 넘게 거의 못 씀 → 멀티 점수를 8코어 수준(32000)에서 자름. 기준 CPU(i5-12400, 19500)는 영향 없음
-function cpuGameIndex(c) { return c ? 0.6 * (c.single / 2500) + 0.4 * (Math.min(c.multi, 32000) / 10000) : null; }
-// 게임 fps 용 CPU 속도(i5-12400 = 1): 게임은 E코어·많은 코어를 거의 못 써서 멀티 점수 대신 단일 코어 점수로 봄.
-// 12400 보다 빠른 쪽은 캐시·클럭 차이가 점수보다 크게 벌어져 1.4제곱, 느린 쪽은 1.2제곱. 12스레드 미만은 조금 깎음.
-// 보정 근거(2026-11 대조): 13400·14400 은 12400 보다 4~10% 빠름(TechSpot 12게임 평균 +4%), 14700 은 약 1.35~1.45배.
-function cpuGameRel(c) {
-  if (!c || !c.single) return null;
-  var s = c.single / 3500, r = Math.pow(s, s > 1 ? 1.4 : 1.2);
-  if (c.threads && c.threads < 12) r *= Math.pow(c.threads / 12, 0.25);
-  return r;
-}
-
 /* ---------------- 자동 감지 ---------------- */
 async function detect() {
   var d = { at: Date.now() };
@@ -328,12 +317,10 @@ function spec(st) {
   o.hz = (nat.hz && st.dev.hz ? (devAt > natAt ? st.dev.hz : nat.hz) : (nat.hz || st.dev.hz)) || null;
   return o;
 }
-// 브라우저 CPU 점수 → PassMark 단일 코어 근사 환산 계수 (Xeon 2.1GHz 기준 실측 보정, 대략값)
+// 브라우저 CPU 점수 → PassMark 단일 코어 근사 환산 계수 (요구 사양 비교용 CPU 추정에만 씀)
 var BENCH_TO_ST = 1.0;
 
 /* ---------------- 게임 판정 ---------------- */
-var PRESET = { low: 1.65, mid: 1.0, high: 0.72 };
-var RES = { '1080': 1, '1440': 0.6, '2160': 0.3 };
 function judge(game, sp, opt) {
   var r = { comps: [], issues: [], level: 'ok' };
   var minG = gpuScoreOfList(game.min.gpu), recG = gpuScoreOfList(game.rec.gpu);
@@ -384,49 +371,22 @@ function judge(game, sp, opt) {
   else if (ls.indexOf('min') >= 0) r.level = 'min';
   else if (ls.indexOf('unk') >= 0) r.level = 'partial';
   else r.level = 'rec';
-  // FPS 추정: 그래픽 한계와 CPU 한계 중 낮은 쪽 (병목 모델)
-  if (sp.gpu) {
-    var f = game.fps;
-    // 저사양 그래픽은 가벼운 게임에서 점수 비율보다 덜 떨어짐 → 지수(e) < 1 로 완만하게
-    // 고성능 쪽은 실제 fps가 점수보다 가파르게 오름(eHi), 저사양 쪽은 완만(e)
-    var gr = sp.gpu.score / 17000;
-    // 옵션별 배율: 게임마다 다를 수 있음(배그는 낮음/중간 차이가 작음 — f.preset), 없으면 공용 PRESET
-    var pre = (f.preset && f.preset[opt.preset]) || PRESET[opt.preset];
-    var gpuFps = Math.pow(gr, gr > 1 && f.eHi ? f.eHi : (f.e || 0.85)) * f.g3060 * pre * RES[opt.res];
-    var cpuFps = sp.cpu ? cpuGameRel(sp.cpu) * f.c12400 * (opt.preset === 'low' ? 1.08 : opt.preset === 'high' ? 0.95 : 1) : null;
-    // X3D(대용량 캐시) CPU는 CPU 부담 큰 게임에서 점수보다 훨씬 빠름 — 롤·발로란트·배그는 7800X3D 가 12400 의 1.6~2배(공개 측정), 게임별 f.x3d
-    if (cpuFps && sp.cpu && /x3d/i.test(sp.cpu.name || '')) cpuFps *= (f.x3d || 1.15);
-    var fps = cpuFps == null ? gpuFps : Math.min(gpuFps, cpuFps);
-    if (f.cap) fps = Math.min(fps, f.cap);
-    if (ram && ram < game.min.ram) fps *= 0.55;
-    else if (ram && ram < game.rec.ram) fps *= 0.9;
-    r.fps = Math.max(1, Math.round(fps));
-    r.capped = !!(f.cap && r.fps >= f.cap);
-    r.bottleneck = cpuFps == null || r.capped ? null : (cpuFps < gpuFps * 0.9 ? 'CPU' : gpuFps < cpuFps * 0.9 ? '그래픽' : null);
-    r.fpsNoCpu = cpuFps == null;
-  }
   return r;
 }
 var LV = { rec: ['ok', '권장 사양 충족'], min: ['warn', '최소 사양만 충족'], fail: ['bad', '사양 부족'], block: ['bad', '설정 때문에 실행 불가'], unk: ['', '정보 부족'], partial: ['info', '일부 확인 필요'] };
 // 판정 문구·fps 표기를 카드·홈 요약·좌석 보고서·글 복사에서 똑같이 (발로란트 '고사양(144fps) 충족', 서든 '200+')
 function levelOf(g, j) { return j.level === 'rec' && g.recLabel ? ['ok', g.recLabel + ' 충족'] : LV[j.level]; }
-function fpsText(g, j) { return j.fps == null ? '-' : j.fps >= (g.fps.cap || 1e9) ? g.fps.cap + '+' : '약 ' + fmt(j.fps); }
 function targetFps(opt) { if (opt.target !== 'auto') return +opt.target; var hz = spec().hz; return hz ? Math.min(hz, 240) : 60; }
-function fpsLabel(fps, tgt, cap, fight) {
-  // 게임이 스스로 막아 둔 최대 fps(서든 200·오버워치 600·로블록스 240)에 닿으면 사양 문제가 아님
-  if (cap && fps >= cap && cap < tgt) return ['ok', '게임 최대 ' + cap + 'fps (게임 자체 제한)'];
-  // 교전 때 크게 떨어지는 게임(배그): 평소 목표를 넘어도 교전 예상치가 목표보다 낮으면 '유지'라고 하지 않음
-  if (fps >= tgt && fight && fps * fight < tgt) return ['warn', '평소 ' + tgt + 'fps 이상, 교전 중엔 ' + tgt + 'fps 아래로 떨어질 수 있음'];
-  if (fps >= tgt) return ['ok', tgt + 'fps 이상 유지 예상'];
-  if (tgt > 60 && fps >= 60) return ['warn', '60fps 이상, ' + tgt + 'fps는 어려움'];
-  if (tgt > 60 && fps >= 57) return ['warn', '60fps 근처, ' + tgt + 'fps는 어려움'];
-  if (fps >= 57) return ['warn', '60fps 근처'];
-  if (fps >= 30) return ['warn', '30~60fps (옵션 낮춤 권장)'];
-  return ['bad', '30fps 미만 (원활하지 않음)'];
+// 실측 fps 를 목표 프레임(모니터 주사율 등)과 비교한 표시
+function fpsLabel(fps, tgt) {
+  if (fps >= tgt) return ['ok', tgt + 'fps 이상'];
+  if (fps >= 60) return ['warn', '60fps 이상 · ' + tgt + 'fps 미만'];
+  if (fps >= 30) return ['warn', '30~60fps'];
+  return ['bad', '30fps 미만'];
 }
 function renderGames() {
   var sp = spec(), opt = S.opt;
-  $('#optRes').value = opt.res; $('#optPreset').value = opt.preset; $('#optTarget').value = opt.target;
+  $('#optRes').value = opt.res; $('#optTarget').value = opt.target;
   $('#rankSrc').textContent = window.RANK_SOURCE || '';
   var w = [];
   if (!sp.gpu) w.push('<div class="warnbox">그래픽카드를 알아내지 못했어요. <a href="#spec" data-goto="spec">내 사양</a>에서 직접 고르세요.</div>');
@@ -440,14 +400,7 @@ function renderGames() {
   var tgt = targetFps(opt);
   $('#gameGrid').innerHTML = GAMES.map(function (g) {
     var j = judge(g, sp, opt), lv = levelOf(g, j);
-    var fpsHtml = '';
-    if (j.fps != null) {
-      var fl = fpsLabel(j.fps, tgt, g.fps.cap, g.fightFactor);
-      fpsHtml = '<div class="fps"><b>' + fpsText(g, j) + '</b><span class="muted small">fps 예상</span><span class="pill ' + fl[0] + '">' + fl[1] + '</span></div>' +
-        (j.bottleneck ? '<div class="xs muted">병목: ' + j.bottleneck + (j.bottleneck === 'CPU' ? ' (그래픽 옵션을 낮춰도 크게 안 오름)' : ' (옵션·해상도를 낮추면 올라감)') + '</div>' : '') +
-        (g.fightFactor && j.fps < (g.fps.cap || 1e9) ? '<div class="small">교전 중 예상: 약 ' + fmt(Math.round(j.fps * g.fightFactor)) + 'fps <span class="xs muted">(' + esc(g.fightNote || '') + ')</span></div>' : '') +
-        (j.fpsNoCpu ? '<div class="xs muted">CPU 미확인: 그래픽 기준 값</div>' : '') + '<div class="xs muted">fps 근거: ' + (g.fpsBasis ? '공개 측정값으로 보정' : '공개 측정값이 적어 사양 비례 추정') + '</div>';
-    }
+    var fpsHtml = fpsCardHtml(g.id, sp, tgt);
     var comps = j.comps.map(function (c) {
       var col = c.l === 'rec' ? 'var(--ok)' : c.l === 'min' ? 'var(--warn)' : c.l === 'fail' ? 'var(--bad)' : 'var(--line)';
       var pct = c.v != null && c.rc ? Math.min(100, Math.round(c.v / c.rc * 100)) : 0;
@@ -474,8 +427,8 @@ function reqTable(g) {
     (m.storage ? row('저장 공간', m.storage, r.storage || m.storage) : '') +
     '</tbody></table></div>' + (g.tiers ? '<div class="xs">' + esc(g.tiers) + '</div>' : '') + (g.src ? '<div class="xs muted">출처: ' + esc(g.src) + '</div>' : '');
 }
-['#optRes', '#optPreset', '#optTarget'].forEach(function (id) {
-  $(id).addEventListener('change', function () { S.opt = { res: $('#optRes').value, preset: $('#optPreset').value, target: $('#optTarget').value }; save(); renderGames(); });
+['#optRes', '#optTarget'].forEach(function (id) {
+  $(id).addEventListener('change', function () { S.opt = { res: $('#optRes').value, preset: 'mid', target: $('#optTarget').value }; save(); renderGames(); });
 });
 
 /* ---------------- 내 사양 탭 ---------------- */
@@ -1250,8 +1203,8 @@ function renderSummary() {
     '<div class="stat"><b>' + (sp.hz ? sp.hz + 'Hz' : '-') + '</b><span>모니터</span></div></div>' +
     '<div class="row"><span class="pill ok">권장 충족 ' + cnt.rec + '개</span><span class="pill warn">최소만 ' + cnt.min + '개</span><span class="pill bad">부족·실행 불가 ' + cnt.fail + '개</span></div>' +
     (pr.length ? '<div class="stack">' + pr.map(function (p) { return '<div class="' + (p.lv === 'bad' ? 'badbox' : p.lv === 'warn' ? 'warnbox' : 'note') + '">' + esc(p.t) + (p.fix ? '<div class="small" style="font-weight:500;margin-top:2px">' + esc(p.fix) + '</div>' : '') + '</div>'; }).join('') + '</div>' : '<div class="okbox">눈에 띄는 문제가 없어요.</div>') +
-    '<div class="tblwrap"><table><thead><tr><th>게임</th><th>판정</th><th>예상 fps (' + S.opt.res + 'p · ' + ({ low: '낮음', mid: '중간', high: '높음' })[S.opt.preset] + ')</th></tr></thead><tbody>' +
-    games.map(function (x) { var lv = levelOf(x.g, x.j); var fl = x.j.fps != null ? fpsLabel(x.j.fps, tgt, x.g.fps.cap, x.g.fightFactor) : null; return '<tr><td>' + x.g.rank + '. ' + esc(x.g.name) + '</td><td><span class="pill ' + lv[0] + '">' + lv[1] + '</span></td><td class="num">' + (x.j.fps != null ? fpsText(x.g, x.j) + ' <span class="pill ' + fl[0] + '">' + (fl[0] === 'ok' ? '쾌적' : fl[0] === 'warn' ? '보통' : '버벅임') + '</span>' : '-') + '</td></tr>'; }).join('') +
+    '<div class="tblwrap"><table><thead><tr><th>게임</th><th>판정</th><th>실측 fps (같은 부품 실전 테스트)</th></tr></thead><tbody>' +
+    games.map(function (x) { var lv = levelOf(x.g, x.j); return '<tr><td>' + x.g.rank + '. ' + esc(x.g.name) + '</td><td><span class="pill ' + lv[0] + '">' + lv[1] + '</span></td><td class="num">' + fpsCell(x.g.id, sp, tgt) + '</td></tr>'; }).join('') +
     '</tbody></table></div>' +
     (function () { var cl = chkState(S.dev, S.native), ok = cl.filter(function (x) { return x.st === 'ok'; }).length; return '<div class="note"><b>다음 단계: 장비 체크리스트 ' + ok + '/' + cl.length + '</b> — 모니터 화면·헤드셋 좌우·마우스·키보드는 <a href="#dev" data-goto="dev">장비 테스트</a>에서 눌러 확인하세요. ' + (S.native ? '윈도우 점검 프로그램 결과(' + esc(S.native.time || '') + ')도 반영했어요.' : '게이트웨이·외부 핑과 보안 부팅·TPM은 <a href="#spec" data-goto="spec">윈도우 점검 프로그램</a>이 필요해요.') + '</div>'; })() + '</div>';
   $('#summary').innerHTML = html;
@@ -1643,7 +1596,7 @@ function seatReportHTML(r) {
   if (r.e.games && r.e.games.length) h += '<div class="h3">실전 게임 테스트</div><ul class="fixlist small">' + r.e.games.slice().reverse().map(function (g) { var ex = gtExpect(g); return '<li><b>' + esc(ex ? ex.game.name : g.app) + '</b> ' + esc(g.time) + ' — ' + (g.fps ? '평균 ' + fmt(g.fps.avg) + 'fps · 1% 최저 ' + fmt(g.fps.low1) + 'fps · 끊김 ' + fmt(g.fps.stutters) + '회' : 'FPS 없음') + (g.gpu.tempMax != null ? ' · 그래픽 최고 ' + g.gpu.tempMax + '°C' : '') + (g.ping.gw ? ' · 게이트웨이 ' + fmt(g.ping.gw.avg, 1) + 'ms' : '') + ' · 병목 ' + esc(g.bottleneck || '-') + '</li>'; }).join('') + '</ul>';
   if (r.e.history && r.e.history.length) h += '<div class="h3">지난 점검과 달라진 점</div><ul class="fixlist small">' + r.e.history.slice().reverse().map(function (x) { return '<li><b>' + esc(x.from) + ' → ' + esc(x.at) + '</b><br>' + x.ch.map(esc).join('<br>') + '</li>'; }).join('') + '</ul>';
   h += r.pr.length ? '<div class="h3">조치할 것</div><ol class="fixlist">' + r.pr.map(function (p) { return '<li><span class="pill ' + p.lv + '">' + (p.lv === 'bad' ? '고칠 것' : p.lv === 'warn' ? '확인' : '참고') + '</span> <b>' + esc(p.t) + '</b>' + (p.fix ? '<div class="small muted">' + esc(p.fix) + '</div>' : '') + '</li>'; }).join('') + '</ol>' : '<div class="okbox">문제가 없어요.</div>';
-  h += '<div class="h3">게임별 판정 (' + S.opt.res + 'p · ' + ({ low: '낮음', mid: '중간', high: '높음' })[S.opt.preset] + ')</div><div class="tblwrap"><table><tbody>' + GAMES.map(function (g, i) { var j = r.games[i], lv = levelOf(g, j); return '<tr><td>' + g.rank + '. ' + esc(g.name) + '</td><td><span class="pill ' + lv[0] + '">' + lv[1] + '</span></td><td class="num">' + (j.fps != null ? fpsText(g, j) + 'fps' : '-') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+  h += '<div class="h3">게임별 판정 · 실측 fps</div><div class="tblwrap"><table><tbody>' + GAMES.map(function (g, i) { var j = r.games[i], lv = levelOf(g, j); return '<tr><td>' + g.rank + '. ' + esc(g.name) + '</td><td><span class="pill ' + lv[0] + '">' + lv[1] + '</span></td><td class="num">' + fpsCell(g.id, r.sp, tgt) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
   return h;
 }
 function openSeat(key) {
@@ -1767,13 +1720,77 @@ $('#copyRep').addEventListener('click', function () {
   var st = S, sp = spec(), pr = problems();
   var t = ['[PC방 게임 점검] ' + (S.seat ? S.seat + '번 좌석 · ' : '') + new Date().toLocaleString('ko-KR'),
     'CPU: ' + (sp.cpu ? sp.cpu.name : '-') + ' / 그래픽: ' + (sp.gpu ? sp.gpu.name : '-') + ' / RAM: ' + (sp.ram ? sp.ram + 'GB' : sp.ramAtLeast ? sp.ramAtLeast + 'GB 이상' : '-') + ' / 모니터: ' + (sp.hz ? sp.hz + 'Hz' : '-'),
-    '조치할 것: ' + (pr.length ? pr.map(function (p) { return p.t; }).join(' / ') : '없음'), '게임:'].concat(GAMES.map(function (g) { var j = judge(g, sp, S.opt); return ' ' + g.rank + '. ' + g.name + ' — ' + levelOf(g, j)[1] + (j.fps != null ? ' · ' + fpsText(g, j) + 'fps' : ''); })).join('\n');
+    '조치할 것: ' + (pr.length ? pr.map(function (p) { return p.t; }).join(' / ') : '없음'), '게임:'].concat(GAMES.map(function (g) { var j = judge(g, sp, S.opt); return ' ' + g.rank + '. ' + g.name + ' — ' + levelOf(g, j)[1] + (function () { var m = fpsLookup(g.id, sp, S.opt.res); return m ? ' · 실측 ' + m.avg + 'fps(' + m.n + '회)' : ''; })(); })).join('\n');
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('복사했어요'); }, function () { prompt('아래 글을 복사하세요', t); });
 });
 $('#seatIn').addEventListener('change', function () { S.seat = this.value.trim(); S.seatFromNative = false; save(); seatPill(); });
 
 /* ---------------- 실전 게임 테스트 (game-test.bat 결과) ---------------- */
 var GT_KEY = 'pcbang_games_v1';
+/* ---------------- 실측 FPS 데이터 ----------------
+   예상 계산은 하지 않음. 실전 테스트(game-test.bat, PresentMon 실측)를 넣을 때마다 한 줄씩 쌓고,
+   같은 게임·같은 그래픽카드(+같은 CPU)의 실측 중간값을 게임 판정·홈·좌석 보고서에 보여 줌.
+   기록: { id, game, app, gpu, cpu, res, avg, low1, hz, t, s } — 매장끼리 JSON 으로 내보내고 가져와 합칠 수 있음 */
+var FPSDB_KEY = 'pcbang_fpsdb_v1';
+var fpsdb = (function () { var x = store.get(FPSDB_KEY, []); return Array.isArray(x) ? x : []; })();
+function resKeyOf(h) { return h >= 2000 ? '2160' : h >= 1400 ? '1440' : h ? '1080' : ''; }
+function fpsRec(g) {
+  if (!g || !g.fps || !(g.fps.avg > 0)) return null;
+  var gm = matchGpu(g.gpuName || ''), cm = matchCpu(g.cpuName || '');
+  return { id: String(gtId(g)).slice(0, 160), game: gameIdOf(g.app), app: String(g.app || '').slice(0, 60), gpu: gm ? gm.name : String(g.gpuName || '').slice(0, 60), cpu: cm ? cm.name : String(g.cpuName || '').slice(0, 60),
+    res: resKeyOf(g.resH), avg: Math.round(g.fps.avg), low1: g.fps.low1 > 0 ? Math.round(g.fps.low1) : null, hz: g.hz || null, t: String(g.time || '').slice(0, 20), s: g.durationS || null };
+}
+function cleanFpsRec(r) {
+  if (!r || typeof r !== 'object') return null;
+  var n = function (v, lo, hi) { v = +v; return isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null; };
+  var o = { id: String(r.id || '').slice(0, 160), game: /^[a-z]{2,6}$/.test(r.game || '') ? r.game : null, app: String(r.app || '').slice(0, 60), gpu: String(r.gpu || '').slice(0, 60), cpu: String(r.cpu || '').slice(0, 60),
+    res: ['1080', '1440', '2160'].indexOf(String(r.res)) >= 0 ? String(r.res) : '', avg: n(r.avg, 1, 3000), low1: n(r.low1, 1, 3000), hz: n(r.hz, 20, 1000), t: String(r.t || '').slice(0, 20), s: n(r.s, 1, 100000) };
+  return o.id && o.gpu && o.avg ? o : null;
+}
+function fpsSave() { fpsdb = fpsdb.slice(-5000); if (!store.set(FPSDB_KEY, fpsdb)) toast('저장 공간이 부족해 FPS 데이터를 저장하지 못했어요'); }
+function fpsAdd(recs) {
+  var have = {}, n = 0; fpsdb.forEach(function (r) { have[r.id] = 1; });
+  recs.forEach(function (r) { if (r && !have[r.id]) { fpsdb.push(r); have[r.id] = 1; n++; } });
+  if (n) fpsSave();
+  return n;
+}
+function fpsAddTests(list) { return fpsAdd((list || []).map(fpsRec)); }
+var fpsMed = function (a) { a = a.filter(function (x) { return x > 0; }); return a.length ? Math.round(median(a)) : null; };
+// 이 PC(그래픽·CPU)의 실측: 같은 그래픽+같은 CPU 를 먼저, 없으면 같은 그래픽(CPU 다름). 해상도가 맞는 기록이 있으면 그것만.
+function fpsLookup(gameId, sp, res, exceptId) {
+  if (!sp || !sp.gpu) return null;
+  var pool = fpsdb.filter(function (r) { return r.game === gameId && r.gpu === sp.gpu.name && r.id !== exceptId; });
+  if (res) { var pr = pool.filter(function (r) { return r.res === res; }); if (pr.length) pool = pr; }
+  var exact = sp.cpu ? pool.filter(function (r) { return r.cpu === sp.cpu.name; }) : [];
+  var use = exact.length ? exact : pool; if (!use.length) return null;
+  return { n: use.length, exact: exact.length > 0, avg: fpsMed(use.map(function (r) { return r.avg; })), low1: fpsMed(use.map(function (r) { return r.low1; })), cpus: use.map(function (r) { return r.cpu; }).filter(function (v, i, a) { return a.indexOf(v) === i; }) };
+}
+function renderFpsDb() {
+  var tb = $('#fpsDbTbl tbody'); if (!tb) return;
+  var g = {};
+  fpsdb.forEach(function (r) { var k = [r.game || r.app, r.gpu, r.cpu, r.res].join('|'); (g[k] = g[k] || []).push(r); });
+  var name = function (id) { var x = GAMES.filter(function (q) { return q.id === id; })[0]; return x ? x.name : id; };
+  var rows = Object.keys(g).map(function (k) { var a = g[k], r0 = a[0]; return { game: r0.game ? name(r0.game) : r0.app, gpu: r0.gpu, cpu: r0.cpu, res: r0.res, n: a.length, avg: fpsMed(a.map(function (r) { return r.avg; })), low1: fpsMed(a.map(function (r) { return r.low1; })), t: a.map(function (r) { return r.t; }).sort().pop() }; })
+    .sort(function (x, y) { return x.game.localeCompare(y.game) || x.gpu.localeCompare(y.gpu) || y.n - x.n; });
+  $('#fpsDbCount').textContent = fpsdb.length + '개 기록 · ' + rows.length + '개 조합';
+  tb.innerHTML = rows.length ? rows.map(function (r) { return '<tr><td>' + esc(r.game) + '</td><td>' + esc(r.gpu) + '</td><td>' + esc(r.cpu) + '</td><td>' + (r.res ? r.res + 'p' : '-') + '</td><td class="num">' + r.n + '</td><td class="num">' + fmt(r.avg) + '</td><td class="num">' + (r.low1 ? fmt(r.low1) : '-') + '</td><td class="small muted">' + esc(r.t || '') + '</td></tr>'; }).join('')
+    : '<tr><td colspan="8" class="muted">아직 실측 데이터가 없어요. 실전 테스트 결과를 넣으면 쌓여요.</td></tr>';
+}
+function fpsCell(gameId, sp, tgt) {
+  var m = fpsLookup(gameId, sp, S.opt.res);
+  if (!m) return '<span class="muted">실측 없음</span>';
+  var fl = fpsLabel(m.avg, tgt);
+  return '실측 ' + fmt(m.avg) + (m.low1 ? ' <span class="xs muted">(1% ' + fmt(m.low1) + ')</span>' : '') + ' <span class="pill ' + fl[0] + '">' + fl[1] + '</span>' + ' <span class="xs muted">' + m.n + '회' + (m.exact ? '' : '·CPU 다름') + '</span>';
+}
+function fpsCardHtml(gameId, sp, tgt) {
+  var m = fpsLookup(gameId, sp, S.opt.res);
+  if (!m) return '<div class="fps"><span class="muted small">실측 FPS 데이터 없음</span></div><div class="xs muted">이 그래픽카드로 실전 테스트(game-test.bat)를 하면 실제 FPS가 여기에 쌓여요.</div>';
+  var fl = fpsLabel(m.avg, tgt);
+  return '<div class="fps"><b>' + fmt(m.avg) + '</b><span class="muted small">fps 실측 중간값</span><span class="pill ' + fl[0] + '">' + fl[1] + '</span></div>' +
+    (m.low1 ? '<div class="small">1% 최저 ' + fmt(m.low1) + 'fps</div>' : '') +
+    '<div class="xs muted">' + (m.exact ? '같은 그래픽카드+CPU 실전 테스트 ' + m.n + '회' : '같은 그래픽카드 실전 테스트 ' + m.n + '회 (CPU: ' + esc(m.cpus.slice(0, 3).join(', ')) + ')') + '</div>';
+}
+
 var gtests = store.get(GT_KEY, []);
 if (!Array.isArray(gtests)) gtests = [];
 var gtSel = null;
@@ -1797,9 +1814,9 @@ function sanitizeGame(o) {
     cpuName: str(o.cpuName), gpuName: str(o.gpuName), ramGB: num(o.ramGB), hz: num(o.hz), resW: num(o.resW), resH: num(o.resH),
     fps: o.fps && typeof o.fps === 'object' ? pick(o.fps, ['frames', 'avg', 'low1', 'low01', 'p50ms', 'p99ms', 'maxms', 'stutters', 'stutterPerMin']) : null,
     gpuBusyPct: num(o.gpuBusyPct), bottleneck: str(o.bottleneck),
-    cpu: pick(o.cpu, ['avg', 'max', 'coreAvg', 'coreMax', 'clockStart', 'clockEnd']), gpu: pick(o.gpu, ['utilAvg', 'utilMax', 'tempAvg', 'tempMax', 'powerAvg', 'fanMax', 'clockStart', 'clockEnd']), mem: pick(o.mem, ['avg', 'max']),
+    cpu: pick(o.cpu, ['avg', 'max', 'coreAvg', 'coreMax', 'clockStart', 'clockEnd']), gpu: (function () { var gg = pick(o.gpu, ['utilAvg', 'utilMax', 'tempAvg', 'tempMax', 'powerAvg', 'powerMax', 'powerLimit', 'fanMax', 'clockStart', 'clockEnd', 'vramUsedMax', 'vramUsedAvg', 'vramTotal', 'memClockAvg', 'powerCapPct', 'thermalPct', 'hwSlowPct', 'pcieWidth', 'pcieWidthMax']); var sg = o.gpu && typeof o.gpu === 'object' ? o.gpu : {}; gg.pstate = /^P\d{1,2}$/.test(sg.pstate || '') ? sg.pstate : null; gg.driver = /^[\d.]{3,20}$/.test(sg.driver || '') ? sg.driver : null; gg.nvName = str(sg.nvName).slice(0, 60); gg.pcieGen = /^\d$/.test(String(sg.pcieGen || '')) ? String(sg.pcieGen) : null; gg.pcieGenMax = /^\d$/.test(String(sg.pcieGenMax || '')) ? String(sg.pcieGenMax) : null; return gg; })(), mem: pick(o.mem, ['avg', 'max']),
     ping: { gwHost: str(p.gwHost), extHost: str(p.extHost), gsHost: str(p.gsHost), gw: ps(p.gw), ext: ps(p.ext), gs: ps(p.gs) },
-    tl: { clk: arrN(t.clk), fps: arrN(t.fps), ftMax: arrN(t.ftMax), cpu: arrN(t.cpu), core: arrN(t.core), gpu: arrN(t.gpu), temp: arrN(t.temp), mem: arrN(t.mem), gw: arrN(t.gw), ext: arrN(t.ext) },
+    tl: { vram: arrN(t.vram), power: arrN(t.power), clk: arrN(t.clk), fps: arrN(t.fps), ftMax: arrN(t.ftMax), cpu: arrN(t.cpu), core: arrN(t.core), gpu: arrN(t.gpu), temp: arrN(t.temp), mem: arrN(t.mem), gw: arrN(t.gw), ext: arrN(t.ext) },
     verdicts: (Array.isArray(o.verdicts) ? o.verdicts : o.verdicts == null ? [] : [o.verdicts]).slice(0, 12).map(function (v) { return String(v).slice(0, 200); })
   };
 }
@@ -1811,21 +1828,19 @@ function addGameTests(list) {
     gtests = gtests.filter(function (x) { return gtId(x) !== id; });
     gtests.push(g); n++;
   });
+  fpsAddTests(list); // 실측 FPS 데이터에도 쌓음(실전 테스트 기록을 지워도 데이터는 남음)
   gtests.sort(function (a, b) { return String(b.time).localeCompare(String(a.time)); });
   gtests = gtests.slice(0, 120);
   if (!store.set(GT_KEY, gtests)) toast('저장 공간이 부족해 실전 테스트 기록을 저장하지 못했어요');
   return n;
 }
-// 사양으로 계산한 예상 fps (낮음/중간/높음)와 비교
+// 이 실전 테스트가 어떤 게임인지, 같은 부품(그래픽+CPU·해상도)의 다른 실측 기록과 비교
 function gtExpect(g) {
   var gid = gameIdOf(g.app), game = GAMES.filter(function (x) { return x.id === gid; })[0];
   if (!game) return null;
-  var sp = { gpu: matchGpu(g.gpuName), cpu: matchCpu(g.cpuName), ram: g.ramGB, os: null, src: {}, nat: {} };
-  if (!sp.gpu) return { game: game };
-  // 측정 때 화면 해상도로 예상치 계산(1440p·4K 좌석을 1080p 기준으로 '낮음' 오판하지 않게)
-  var res = g.resH >= 2000 ? '2160' : g.resH >= 1400 ? '1440' : '1080';
-  var r = {}; ['low', 'mid', 'high'].forEach(function (pr) { r[pr] = judge(game, sp, { res: res, preset: pr, target: 'auto' }).fps; });
-  return { game: game, exp: r, res: res };
+  var sp = { gpu: matchGpu(g.gpuName || ''), cpu: matchCpu(g.cpuName || '') };
+  var peer = fpsLookup(gid, sp, resKeyOf(g.resH), fpsRec(g) ? fpsRec(g).id : null);
+  return { game: game, peer: peer && peer.exact ? peer : null };
 }
 function gtPrev(g) {
   var who = function (x) { return x.seat ? 'seat:' + normSeat(x.seat) : 'pc:' + String(x.computer || '').toUpperCase(); };
@@ -1844,9 +1859,14 @@ function gtProblems(g) {
   var capped = capAt != null;
   // 60~165 에 묶이고 모니터가 더 빠르면 보통 게임 옵션 FPS 제한·수직 동기화 설정(200·240·300 은 게임 엔진 상한이라 알리지 않음)
   if (capAt && g.hz && capAt <= 165 && capAt < g.hz * 0.9) out.push({ id: 'gt-cap', lv: 'warn', t: 'FPS가 ' + capAt + '에 묶여 있음 (모니터 ' + g.hz + 'Hz)', short: 'FPS ' + capAt + ' 제한', fix: '게임 옵션의 FPS 제한·수직 동기화(V-Sync), 그래픽 드라이버의 최대 프레임 속도 설정을 확인하세요. 모니터 주사율까지 올리면 더 부드러워요.' });
-  if (g.fps && e && e.exp && e.exp.high && g.fps.avg < e.exp.high * 0.6 && !/제한/.test(g.bottleneck) && !capped) out.push({ id: 'gt-low', lv: 'warn', t: '실전 FPS가 같은 부품 예상치보다 많이 낮음 (' + Math.round(g.fps.avg) + ' / 예상 높음 옵션 ' + e.exp.high + ')', short: '실전 FPS 낮음', fix: '발열·전원 옵션·그래픽 드라이버·백그라운드 프로그램을 확인하세요. 게임 안 옵션이 아주 높거나 해상도가 크면 정상일 수 있어요.' });
+  if (g.fps && e && e.peer && e.peer.n >= 3 && g.fps.avg < e.peer.avg * 0.75 && !capped) out.push({ id: 'gt-low', lv: 'warn', t: '같은 부품 실측보다 많이 낮음 (' + Math.round(g.fps.avg) + ' / 다른 ' + e.peer.n + '회 중간값 ' + e.peer.avg + 'fps)', short: '실전 FPS 낮음', fix: '같은 그래픽카드·CPU 다른 좌석보다 낮아요. 발열·전원 옵션·그래픽 드라이버·백그라운드 프로그램·게임 옵션(해상도·그래픽 설정)을 비교해 보세요.' });
   if (g.fps && g.fps.stutterPerMin >= 6) out.push({ id: 'gt-stut', lv: 'warn', t: '게임 중 끊김 분당 ' + g.fps.stutterPerMin + '회', short: '게임 끊김', fix: '저장 장치 상태(노하드면 서버 디스크·네트워크 부하), 램 사용량, 백그라운드 프로그램을 확인하세요.' });
   if (g.cpu.clockStart && g.cpu.clockEnd && g.cpu.clockEnd < g.cpu.clockStart * 0.85 && !(g.cpu.coreAvg < 50)) out.push({ id: 'gt-cpuclk', lv: 'bad', t: '게임 중 CPU 클럭 저하 (' + fmt(g.cpu.clockStart) + '→' + fmt(g.cpu.clockEnd) + 'MHz)', short: 'CPU 클럭 저하', fix: 'K 없는 인텔 CPU는 BIOS 장기 전력 제한(PL1)이 65W로 묶여 있는 경우가 많아요. HWiNFO로 PL1을 확인하고 쿨러에 맞게 95~150W로 올리세요. CPU 온도가 95°C 근처면 쿨러·서멀을 점검하세요.' });
+  // nvidia-smi: 클럭 제한 이유·VRAM·PCIe
+  if (g.gpu.thermalPct >= 10) out.push({ id: 'gt-therm', lv: 'bad', t: '그래픽카드가 발열로 클럭을 낮춘 시간 ' + fmt(g.gpu.thermalPct) + '%', short: '그래픽 발열 제한', fix: '먼지 청소, 그래픽카드·케이스 팬 동작, 서멀 패드·그리스를 확인하세요. 실측 FPS가 같은 부품보다 낮게 나오는 흔한 원인이에요.' });
+  if (g.gpu.hwSlowPct >= 5) out.push({ id: 'gt-hwslow', lv: 'bad', t: '그래픽카드 하드웨어 감속 ' + fmt(g.gpu.hwSlowPct) + '%', short: '그래픽 HW 감속', fix: '그래픽카드 보조 전원 케이블(8핀·12VHPWR)이 끝까지 꽂혔는지, 파워 용량·노후를 확인하세요. 발열이 심해도 생겨요.' });
+  if (g.gpu.vramUsedMax && g.gpu.vramTotal && g.gpu.vramUsedMax >= g.gpu.vramTotal * 0.95) out.push({ id: 'gt-vram', lv: 'warn', t: '그래픽 메모리(VRAM) 거의 가득 참 (' + fmt(g.gpu.vramUsedMax) + '/' + fmt(g.gpu.vramTotal) + 'MB)', short: 'VRAM 부족', fix: '게임 옵션에서 텍스처 품질을 한 단계 낮추세요. 끊김(스터터)의 원인이 될 수 있어요.' });
+  if (g.gpu.pcieWidth && g.gpu.pcieWidthMax && g.gpu.pcieWidth < g.gpu.pcieWidthMax) out.push({ id: 'gt-pcie', lv: 'warn', t: '그래픽카드 PCIe 연결 x' + g.gpu.pcieWidth + ' (최대 x' + g.gpu.pcieWidthMax + ')', short: 'PCIe 레인 부족', fix: '그래픽카드를 메인보드 첫 번째(CPU 쪽) 슬롯에 끝까지 꽂았는지, 라이저 케이블·슬롯 먼지를 확인하세요.' });
   if (g.gpu.tempMax >= 85) out.push({ id: 'gt-hot', lv: 'bad', t: '게임 중 그래픽 ' + g.gpu.tempMax + '°C', short: '게임 중 과열', fix: '먼지 청소, 그래픽카드·케이스 팬 확인, 서멀 재도포.' });
   if (g.gpu.clockStart && g.gpu.clockEnd && g.gpu.clockEnd < g.gpu.clockStart * 0.9 && g.gpu.tempMax >= 80) out.push({ id: 'gt-thr', lv: 'bad', t: '발열로 그래픽 클럭 저하(' + g.gpu.clockStart + '→' + g.gpu.clockEnd + 'MHz)', short: '스로틀링', fix: '냉각을 개선해야 해요. 먼지·팬·서멀 확인.' });
   if (g.ping.gw && (g.ping.gw.loss >= 100 || g.ping.gw.avg == null)) out.push({ id: 'gt-gwnone', lv: 'warn', t: '게임 중 게이트웨이 핑 응답 없음', short: '게이트웨이 핑 차단', fix: '공유기·스위치가 핑(ICMP)을 막아 둔 경우가 많아요. 게임이 정상이었다면 무시해도 되고, 끊김이 있었다면 랜선·허브 포트를 확인하세요.' });
@@ -1883,6 +1903,7 @@ function drawChart(cv, series, opt) {
   });
 }
 function renderGameTests() {
+  renderFpsDb();
   $('#gtEmpty').hidden = gtests.length > 0;
   $('#gtList').innerHTML = gtests.map(function (g, i) {
     var gm = gtExpect(g), name = gm ? gm.game.name : (g.app || '게임');
@@ -1908,16 +1929,24 @@ function renderGameDetail() {
     var d = function (now, before, unit, better) { if (now == null || before == null) return '-'; var diff = now - before, pct = before ? Math.round(diff / before * 100) : 0, good = better === 'up' ? diff > 0 : diff < 0; return '<b style="color:' + (diff === 0 ? 'var(--muted)' : good ? 'var(--ok)' : 'var(--bad)') + '">' + (diff > 0 ? '+' : '') + fmt(diff, unit === 'ms' ? 1 : 0) + unit + (pct ? ' (' + (pct > 0 ? '+' : '') + pct + '%)' : '') + '</b>'; };
     h += '<div class="note"><b>이전 테스트(' + esc(prev.time) + ')와 비교</b> · 평균 ' + fmt(prev.fps.avg) + '→' + fmt(g.fps.avg) + 'fps ' + d(g.fps.avg, prev.fps.avg, '', 'up') + ' · 1% 최저 ' + fmt(prev.fps.low1) + '→' + fmt(g.fps.low1) + ' ' + d(g.fps.low1, prev.fps.low1, '', 'up') + ' · 끊김 ' + fmt(prev.fps.stutters) + '→' + fmt(g.fps.stutters) + ' ' + d(g.fps.stutters, prev.fps.stutters, '', 'down') + (g.gpu.tempMax != null && prev.gpu.tempMax != null ? ' · 그래픽 최고 온도 ' + prev.gpu.tempMax + '→' + g.gpu.tempMax + '°C' : '') + '<div class="xs">맵·인원·교전 양이 다르면 차이가 날 수 있어요. 같은 모드에서 2판 이상 재서 비교하세요.</div></div>';
   }
-  if (e && e.exp) h += '<div class="small">같은 부품 예상(' + e.res + 'p' + (g.resW ? ', 측정 화면 ' + g.resW + '×' + g.resH : '') + '): 낮음 옵션 약 ' + fmt(e.exp.low) + ' · 중간 ' + fmt(e.exp.mid) + ' · 높음 ' + fmt(e.exp.high) + 'fps' + (g.fps ? ' → 실측 ' + fmt(g.fps.avg) + 'fps' : '') + '</div>';
+  if (e && e.peer) h += '<div class="small">같은 부품(그래픽+CPU' + (g.resH ? '·' + resKeyOf(g.resH) + 'p' : '') + ') 다른 실측 ' + e.peer.n + '회 중간값 ' + fmt(e.peer.avg) + 'fps' + (e.peer.low1 ? ' · 1% 최저 ' + fmt(e.peer.low1) : '') + (g.fps ? ' → 이번 ' + fmt(g.fps.avg) + 'fps' : '') + '</div>';
   h += '<div class="row sumrow">' + stat(esc(g.bottleneck || '-'), '병목') + stat((g.cpu.avg != null ? g.cpu.avg + '%' : '-'), 'CPU 평균 (바쁜 코어 ' + (g.cpu.coreAvg != null ? g.cpu.coreAvg + '%' : '-') + ')') + stat((g.gpu.utilAvg != null ? g.gpu.utilAvg + '%' : '-'), '그래픽 사용률') + (g.gpu.tempMax != null ? stat(g.gpu.tempMax + '°C', '그래픽 최고 온도') : '') + stat((g.mem.max != null ? g.mem.max + '%' : '-'), '메모리 최고') + '</div>';
+  // nvidia-smi 로 잰 그래픽카드 상태(NVIDIA 만)
+  var gq = g.gpu, nv = [];
+  if (gq.powerAvg != null) nv.push(stat(fmt(gq.powerAvg) + 'W', '그래픽 전력 평균' + (gq.powerMax != null ? ' (최고 ' + fmt(gq.powerMax) + 'W' + (gq.powerLimit ? ' / 한도 ' + fmt(gq.powerLimit) + 'W' : '') + ')' : '')));
+  if (gq.vramUsedMax != null) nv.push(stat(fmt(gq.vramUsedMax / 1024, 1) + 'GB', 'VRAM 최대 사용' + (gq.vramTotal ? ' / ' + fmt(gq.vramTotal / 1024, 0) + 'GB' : '')));
+  if (gq.powerCapPct != null) nv.push(stat(fmt(gq.powerCapPct) + '% · ' + fmt(gq.thermalPct) + '% · ' + fmt(gq.hwSlowPct) + '%', '클럭 제한 시간: 전력 한도 · 발열 · HW 감속'));
+  if (gq.pcieWidth) nv.push(stat('Gen' + (gq.pcieGen || '?') + ' x' + gq.pcieWidth, 'PCIe 연결 (최대 ' + (gq.pcieGenMax ? 'Gen' + gq.pcieGenMax + ' ' : '') + 'x' + (gq.pcieWidthMax || '?') + ')'));
+  if (gq.driver || gq.pstate) nv.push(stat(esc(gq.driver || '-'), '드라이버' + (gq.pstate ? ' · 주 상태 ' + esc(gq.pstate) : '')));
+  if (nv.length) h += '<div class="h3">그래픽카드 상태 (nvidia-smi)</div><div class="row sumrow">' + nv.join('') + '</div>' + (gq.powerCapPct >= 50 && gq.utilAvg >= 90 ? '<div class="xs muted">전력 한도에 닿은 시간이 길어요 — 그래픽카드를 끝까지 쓰고 있다는 뜻이라 보통 정상이에요.</div>' : '');
   var ps = function (lab, x, host) { return x ? '<tr><td>' + lab + (host ? '<div class="xs muted mono">' + esc(host) + '</div>' : '') + '</td><td class="num">' + fmt(x.avg, 1) + 'ms</td><td class="num">' + fmt(x.max) + 'ms</td><td class="num">' + fmt(x.jitter, 1) + 'ms</td><td class="num">' + fmt(x.loss, 1) + '%</td><td class="num">' + fmt(x.spikes) + '</td></tr>' : ''; };
   var pt = ps('게이트웨이', g.ping.gw, g.ping.gwHost) + ps('외부(KT DNS)', g.ping.ext, g.ping.extHost) + ps('게임 서버', g.ping.gs, g.ping.gsHost);
   if (pt) h += '<div class="tblwrap"><table><thead><tr><th>게임 중 핑</th><th>평균</th><th>최대</th><th>지터</th><th>손실</th><th>튐</th></tr></thead><tbody>' + pt + '</tbody></table></div>';
   h += pr.length ? '<ol class="fixlist">' + pr.map(function (p) { return '<li><span class="pill ' + p.lv + '">' + (p.lv === 'bad' ? '고칠 것' : '확인') + '</span> <b>' + esc(p.t) + '</b><div class="small muted">' + esc(p.fix) + '</div></li>'; }).join('') + '</ol>' : (gtNoData(g) ? '<div class="warnbox">측정값이 거의 없어 판단할 수 없어요. game-test.bat을 관리자 권한으로 다시 실행하세요.</div>' : '<div class="okbox">게임 중 문제가 없었어요.</div>');
   // 값이 있는 그래프만 그림
   var has = function (a) { return a.some(function (v) { return v != null; }); };
-  var showClk = has(g.tl.clk || []), showFps = has(g.tl.fps), showFt = has(g.tl.ftMax), showUse = has(g.tl.cpu) || has(g.tl.gpu) || has(g.tl.mem), showTemp = has(g.tl.temp), showPing = has(g.tl.gw) || has(g.tl.ext);
-  h += '<div class="stack">' + (showFps ? '<div class="h3">초당 FPS</div><canvas class="gtc" id="gtcFps"></canvas>' : '') + (showFt ? '<div class="h3">그 초에서 가장 긴 프레임(ms) — 튀는 곳이 끊김</div><canvas class="gtc" id="gtcFt"></canvas>' : '') + (showUse ? '<div class="h3">사용률 (CPU 파랑 · 바쁜 코어 보라 · 그래픽 초록 · 메모리 회색)</div><canvas class="gtc" id="gtcUse"></canvas>' : '') + (showTemp ? '<div class="h3">그래픽 온도</div><canvas class="gtc" id="gtcTemp"></canvas>' : '') + (showClk ? '<div class="h3">CPU 실제 클럭(MHz) — 중간에 뚝 떨어지면 전력 제한·발열</div><canvas class="gtc" id="gtcClk"></canvas>' : '') + (showPing ? '<div class="h3">핑 (게이트웨이 주황 · 외부 파랑, 빨간 줄 = 손실)</div><canvas class="gtc" id="gtcPing"></canvas>' : '') + (!showFps && !showUse && !showPing ? '<p class="small muted">기록된 시간별 값이 없어요.</p>' : '') + '</div>';
+  var showClk = has(g.tl.clk || []), showFps = has(g.tl.fps), showFt = has(g.tl.ftMax), showUse = has(g.tl.cpu) || has(g.tl.gpu) || has(g.tl.mem), showTemp = has(g.tl.temp), showPow = has(g.tl.power || []), showVram = has(g.tl.vram || []), showPing = has(g.tl.gw) || has(g.tl.ext);
+  h += '<div class="stack">' + (showFps ? '<div class="h3">초당 FPS</div><canvas class="gtc" id="gtcFps"></canvas>' : '') + (showFt ? '<div class="h3">그 초에서 가장 긴 프레임(ms) — 튀는 곳이 끊김</div><canvas class="gtc" id="gtcFt"></canvas>' : '') + (showUse ? '<div class="h3">사용률 (CPU 파랑 · 바쁜 코어 보라 · 그래픽 초록 · 메모리 회색)</div><canvas class="gtc" id="gtcUse"></canvas>' : '') + (showTemp ? '<div class="h3">그래픽 온도</div><canvas class="gtc" id="gtcTemp"></canvas>' : '') + (showPow ? '<div class="h3">그래픽 전력(W)</div><canvas class="gtc" id="gtcPow"></canvas>' : '') + (showVram ? '<div class="h3">그래픽 메모리 사용(MB)</div><canvas class="gtc" id="gtcVram"></canvas>' : '') + (showClk ? '<div class="h3">CPU 실제 클럭(MHz) — 중간에 뚝 떨어지면 전력 제한·발열</div><canvas class="gtc" id="gtcClk"></canvas>' : '') + (showPing ? '<div class="h3">핑 (게이트웨이 주황 · 외부 파랑, 빨간 줄 = 손실)</div><canvas class="gtc" id="gtcPing"></canvas>' : '') + (!showFps && !showUse && !showPing ? '<p class="small muted">기록된 시간별 값이 없어요.</p>' : '') + '</div>';
   h += '<div class="row noprint"><button class="btn sm" type="button" id="gtToShop">매장 현황 좌석에 붙이기</button><button class="btn sm" type="button" id="gtDel">이 기록 지우기</button></div></div>';
   box.innerHTML = h;
   var C = { blue: '#3B82F6', purple: '#8B5CF6', green: cssVar('--ok'), gray: '#9CA3AF', orange: '#F59E0B', red: cssVar('--bad') };
@@ -1925,6 +1954,8 @@ function renderGameDetail() {
   if (showFt) drawChart($('#gtcFt'), [{ data: g.tl.ftMax, color: C.orange }], { unit: '', ref: 33.3, refLabel: '33ms(30fps)' });
   if (showUse) drawChart($('#gtcUse'), [{ data: g.tl.cpu, color: C.blue }, { data: g.tl.core, color: C.purple }, { data: g.tl.gpu, color: C.green }, { data: g.tl.mem, color: C.gray }], { max: 100, unit: '%' });
   if (showClk) drawChart($('#gtcClk'), [{ data: g.tl.clk, color: C.blue }], { unit: '' });
+  if (showPow) drawChart($('#gtcPow'), [{ data: g.tl.power, color: C.orange }], { unit: 'W', ref: g.gpu.powerLimit || null, refLabel: g.gpu.powerLimit ? '한도 ' + fmt(g.gpu.powerLimit) + 'W' : '' });
+  if (showVram) drawChart($('#gtcVram'), [{ data: g.tl.vram, color: C.purple }], { unit: '', ref: g.gpu.vramTotal || null, refLabel: g.gpu.vramTotal ? '총 ' + fmt(g.gpu.vramTotal) + 'MB' : '' });
   if (showTemp) drawChart($('#gtcTemp'), [{ data: g.tl.temp, color: C.red }], { unit: '°', ref: 85, refLabel: '85°C' });
   if (showPing) drawChart($('#gtcPing'), [{ data: g.tl.gw, color: C.orange }, { data: g.tl.ext, color: C.blue }], { unit: 'ms' });
   $('#gtDel').addEventListener('click', function () { if (!confirm('이 실전 테스트 기록을 지울까요?')) return; gtests.splice(gtSel, 1); store.set(GT_KEY, gtests); gtSel = gtests.length ? 0 : null; renderGameTests(); });
@@ -1938,6 +1969,18 @@ function renderGameDetail() {
     shop[key] = e2; saveShop(); toast((seat ? seat + '번 좌석' : comp) + '에 붙였어요');
   });
 }
+$('#fpsDbExport').addEventListener('click', function () {
+  if (!fpsdb.length) { toast('저장할 실측 데이터가 없어요'); return; }
+  downloadText('pcbang-fps-data-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ kind: 'pcbang-fps', v: 1, at: Date.now(), recs: fpsdb }), 'application/json');
+});
+$('#fpsDbImport').addEventListener('change', async function () {
+  var f = this.files[0]; this.value = ''; if (!f) return;
+  try {
+    var o = JSON.parse(await f.text()); if (!o || o.kind !== 'pcbang-fps' || !Array.isArray(o.recs)) throw new Error('실측 FPS 데이터 파일이 아니에요');
+    var n = fpsAdd(o.recs.slice(0, 20000).map(cleanFpsRec)); renderFpsDb(); renderGames(); toast('실측 기록 ' + n + '개를 합쳤어요' + (n < o.recs.length ? ' (중복·잘못된 ' + (o.recs.length - n) + '개 제외)' : ''));
+  } catch (err) { toast('합치지 못했어요: ' + err.message); }
+});
+$('#fpsDbClear').addEventListener('click', function () { if (!fpsdb.length) return; if (!confirm('실측 FPS 데이터 ' + fpsdb.length + '개를 모두 지울까요? (실전 테스트 기록은 그대로예요)')) return; fpsdb = []; fpsSave(); renderFpsDb(); });
 $('#gtList').addEventListener('click', function (e) { var b = e.target.closest('[data-gt]'); if (!b) return; gtSel = +b.dataset.gt; renderGameTests(); });
 async function importGameText(text) {
   var out = [], re = /PCBANGG1:([A-Za-z0-9+/=\s]+?)(?=PCBANG|[^A-Za-z0-9+/=\s]|$)/g, m, bad = 0;
@@ -1984,5 +2027,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   });
 }
 // 테스트·디버그용
-window.__pcbang = { igpuFromCpu: igpuFromCpu, matchGpu: matchGpu, matchCpu: matchCpu, cleanRenderer: cleanRenderer, judge: judge, cpuGameRel: cpuGameRel, drvText: drvText, fpsLabel: fpsLabel, levelOf: levelOf, fpsText: fpsText, fixSearch: fixSearch, problems: problems, chkHz: function (d, nat) { return CHK.filter(function (c) { return c.id === 'hz'; })[0].auto(d, nat); }, spec: spec, decodeNative: decodeNative, S: S };
+// 이전에 넣어 둔 실전 테스트(이 브라우저·매장 현황)도 실측 데이터로
+try { fpsAddTests(gtests); Object.keys(shop).forEach(function (k) { fpsAddTests((shop[k] && shop[k].games) || []); }); } catch (e) {}
+window.__pcbang = { igpuFromCpu: igpuFromCpu, matchGpu: matchGpu, matchCpu: matchCpu, cleanRenderer: cleanRenderer, judge: judge, drvText: drvText, fpsLabel: fpsLabel, levelOf: levelOf, fpsLookup: fpsLookup, fpsDb: function () { return fpsdb; }, fixSearch: fixSearch, problems: problems, chkHz: function (d, nat) { return CHK.filter(function (c) { return c.id === 'hz'; })[0].auto(d, nat); }, spec: spec, decodeNative: decodeNative, S: S };
 })();

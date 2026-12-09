@@ -143,9 +143,20 @@ if ($pm) {
   $pmArgs = @('-output_file', ('"{0}"' -f $pmCsv), '-timed', ($Seconds + 1), '-terminate_after_timed', '-session_name', 'pcbang_game', '-stop_existing_session')
   try { $pmProc = Start-Process -FilePath $pm -ArgumentList $pmArgs -WindowStyle Hidden -PassThru -ErrorAction Stop } catch { $pmProc = $null }
 }
-$nvProc = $null
+$nvProc = $null; $nvInfo = $null; $rsnField = $null
 if ($smi) {
-  try { $nvProc = Start-Process -FilePath $smi -ArgumentList @('--query-gpu=temperature.gpu,utilization.gpu,clocks.sm,power.draw,fan.speed', '--format=csv,noheader,nounits', '-l', '1', '-f', ('"{0}"' -f $nvCsv)) -WindowStyle Hidden -PassThru -ErrorAction Stop } catch { $nvProc = $null }
+  # 그래픽카드 고정 정보(이름·드라이버·VRAM 총량·전력 한도·PCIe 최대)
+  try {
+    $si = @(& $smi '--query-gpu=name,driver_version,memory.total,power.limit,pcie.link.gen.max,pcie.link.width.max' '--format=csv,noheader,nounits' 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $si.Count) { $sf = @(([string]$si[0]).Split(',') | ForEach-Object { $_.Trim() }); if ($sf.Count -ge 6) { $nvInfo = @{ name = $sf[0]; driver = $sf[1]; vramTotal = $sf[2]; powerLimit = $sf[3]; pcieGenMax = $sf[4]; pcieWidthMax = $sf[5] } } }
+  } catch {}
+  # 클럭 제한 이유: 새 드라이버는 clocks_event_reasons, 옛 드라이버는 clocks_throttle_reasons (없는 이름을 넣으면 전체 기록이 실패하므로 먼저 확인)
+  foreach ($cand in @('clocks_event_reasons.active', 'clocks_throttle_reasons.active')) {
+    try { $o = @(& $smi ('--query-gpu=' + $cand) '--format=csv,noheader' 2>$null); if ($LASTEXITCODE -eq 0 -and ([string]$o[0]) -match '0x[0-9a-fA-F]+') { $rsnField = $cand; break } } catch {}
+  }
+  $q = 'temperature.gpu,utilization.gpu,clocks.sm,power.draw,fan.speed,memory.used,clocks.mem,pstate'
+  if ($rsnField) { $q += ',' + $rsnField }
+  try { $nvProc = Start-Process -FilePath $smi -ArgumentList @(('--query-gpu=' + $q), '--format=csv,noheader,nounits', '-l', '1', '-f', ('"{0}"' -f $nvCsv)) -WindowStyle Hidden -PassThru -ErrorAction Stop } catch { $nvProc = $null }
 }
 
 $tl = New-Object System.Collections.ArrayList
@@ -211,6 +222,8 @@ try { [Console]::Beep(660, 200); [Console]::Beep(990, 300) } catch {}
 Say '측정 끝. 결과를 정리하는 중...' Yellow
 
 if ($pmProc) { try { Wait-Process -Id $pmProc.Id -Timeout 15 -ErrorAction Stop } catch { try { Stop-Process -Id $pmProc.Id -Force } catch {} } }
+$pcieNow = $null
+if ($smi) { try { $pc = @(& $smi '--query-gpu=pcie.link.gen.current,pcie.link.width.current' '--format=csv,noheader,nounits' 2>$null); if ($LASTEXITCODE -eq 0 -and $pc.Count) { $pf = @(([string]$pc[0]).Split(',') | ForEach-Object { $_.Trim() }); if ($pf.Count -ge 2) { $pcieNow = @{ gen = $pf[0]; width = $pf[1] } } } } catch {} }
 if ($nvProc) { try { Stop-Process -Id $nvProc.Id -Force } catch {}; try { Wait-Process -Id $nvProc.Id -Timeout 3 } catch {} }
 try { $pingGw.Dispose(); $pingEx.Dispose(); $pingGs.Dispose() } catch {}
 
@@ -286,18 +299,30 @@ if ($pm) {
 }
 
 # ---------- nvidia-smi 결과 ----------
-$nvT = @(); $nvU = @(); $nvC = @(); $nvP = @(); $nvF = @()
+$nvT = @(); $nvU = @(); $nvC = @(); $nvP = @(); $nvF = @(); $nvM = @(); $nvMc = @(); $nvPs = @(); $rsnN = 0; $rsnPcap = 0; $rsnTherm = 0; $rsnHw = 0
 if (Test-Path $nvCsv) {
+  $inv = [Globalization.CultureInfo]::InvariantCulture; $flt = [Globalization.NumberStyles]::Float
   foreach ($ln in (Get-Content $nvCsv)) {
-    $f = $ln.Split(',') | ForEach-Object { $_.Trim() }
+    $f = @($ln.Split(',') | ForEach-Object { $_.Trim() })
     if ($f.Count -ge 5) {
       $v = 0.0
-      $inv = [Globalization.CultureInfo]::InvariantCulture; $flt = [Globalization.NumberStyles]::Float
       if ([double]::TryParse($f[0], $flt, $inv, [ref]$v)) { $nvT += $v }
       if ([double]::TryParse($f[1], $flt, $inv, [ref]$v)) { $nvU += $v }
       if ([double]::TryParse($f[2], $flt, $inv, [ref]$v)) { $nvC += $v }
-      if ([double]::TryParse($f[3], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { $nvP += $v }
+      if ([double]::TryParse($f[3], $flt, $inv, [ref]$v)) { $nvP += $v }
       if ([double]::TryParse($f[4], $flt, $inv, [ref]$v)) { $nvF += $v }
+      if ($f.Count -ge 8) {
+        if ([double]::TryParse($f[5], $flt, $inv, [ref]$v)) { $nvM += $v }
+        if ([double]::TryParse($f[6], $flt, $inv, [ref]$v)) { $nvMc += $v }
+        if ($f[7] -match '^P\d+$') { $nvPs += $f[7] }
+      }
+      # 클럭 제한 이유 비트: 0x4 전력 한도(SW Power Cap), 0x20·0x40 발열, 0x8·0x80 하드웨어 감속(전원부·파워 이상)
+      if ($f.Count -ge 9 -and $f[8] -match '0x([0-9a-fA-F]+)') {
+        $bits = [Convert]::ToUInt64($matches[1], 16); $rsnN++
+        if ($bits -band 0x4) { $rsnPcap++ }
+        if ($bits -band 0x60) { $rsnTherm++ }
+        if ($bits -band 0x88) { $rsnHw++ }
+      }
     }
   }
   Remove-Item $nvCsv -ErrorAction SilentlyContinue
@@ -331,7 +356,19 @@ if ($nvT.Count) {
   $gpu.tempAvg = Avg $nvT; $gpu.tempMax = Mx $nvT; $gpu.powerAvg = Avg $nvP; $gpu.fanMax = Mx $nvF
   $third = [math]::Max(1, [int][math]::Floor($nvC.Count / 3))
   if ($nvC.Count -ge 6) { $gpu.clockStart = Avg ($nvC[0..($third - 1)]); $gpu.clockEnd = Avg ($nvC[($nvC.Count - $third)..($nvC.Count - 1)]) }
+  $gpu.powerMax = Mx $nvP
 }
+if ($nvM.Count) { $gpu.vramUsedMax = [int](Mx $nvM); $gpu.vramUsedAvg = [int](Avg $nvM) }
+if ($nvMc.Count) { $gpu.memClockAvg = [int](Avg $nvMc) }
+if ($nvPs.Count) { $gpu.pstate = ($nvPs | Group-Object | Sort-Object Count -Descending | Select-Object -First 1).Name }
+if ($rsnN -gt 0) { $gpu.powerCapPct = R1 ($rsnPcap * 100.0 / $rsnN); $gpu.thermalPct = R1 ($rsnTherm * 100.0 / $rsnN); $gpu.hwSlowPct = R1 ($rsnHw * 100.0 / $rsnN) }
+if ($nvInfo) {
+  $gpu.nvName = $nvInfo.name; $gpu.driver = $nvInfo.driver
+  $tmp = 0.0; if ([double]::TryParse($nvInfo.vramTotal, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$tmp)) { $gpu.vramTotal = [int]$tmp }
+  if ([double]::TryParse($nvInfo.powerLimit, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$tmp)) { $gpu.powerLimit = R1 $tmp }
+  if ($nvInfo.pcieWidthMax -match '^\d+$') { $gpu.pcieWidthMax = [int]$nvInfo.pcieWidthMax; $gpu.pcieGenMax = $nvInfo.pcieGenMax }
+}
+if ($pcieNow -and $pcieNow.width -match '^\d+$') { $gpu.pcieWidth = [int]$pcieNow.width; $gpu.pcieGen = $pcieNow.gen }
 
 $verd = New-Object System.Collections.ArrayList
 $bottle = '판단 어려움'
@@ -364,10 +401,16 @@ if ($clkOk.Count -ge 30) {
   $clkEnd = Avg ($clkA[([int]($clkA.Count * 2 / 3))..($clkA.Count - 1)] | Where-Object { $_ -gt 0 })
   if ($clkStart -and $clkEnd -and $clkEnd -lt $clkStart * 0.85 -and (Avg $coreA) -ge 50) { [void]$verd.Add(('게임 중 CPU 클럭이 {0}→{1}MHz로 떨어짐 - 전원 제한(PL1: K 없는 인텔은 65W로 묶이는 경우 많음)이나 CPU 발열 확인' -f $clkStart, $clkEnd)) }
 }
+# nvidia-smi 판정: 발열·하드웨어 감속·VRAM 부족·PCIe 레인 부족
+if ($gpu.thermalPct -ge 10) { [void]$verd.Add(('그래픽카드가 발열로 클럭을 낮춘 시간 {0}% - 먼지 청소·팬·서멀 확인' -f $gpu.thermalPct)) }
+if ($gpu.hwSlowPct -ge 5) { [void]$verd.Add(('그래픽카드 하드웨어 감속 {0}% - 보조 전원 케이블·파워 용량·전원부 확인' -f $gpu.hwSlowPct)) }
+if ($gpu.vramUsedMax -and $gpu.vramTotal -and $gpu.vramUsedMax -ge $gpu.vramTotal * 0.95) { [void]$verd.Add(('그래픽 메모리(VRAM) 거의 가득 참 ({0}/{1}MB) - 텍스처 옵션 낮추기' -f $gpu.vramUsedMax, $gpu.vramTotal)) }
+if ($gpu.pcieWidth -and $gpu.pcieWidthMax -and $gpu.pcieWidth -lt $gpu.pcieWidthMax) { [void]$verd.Add(('그래픽카드 PCIe 연결 x{0} (최대 x{1}) - 슬롯을 끝까지 꽂았는지·라이저 케이블·메인보드 첫 번째 슬롯 확인' -f $gpu.pcieWidth, $gpu.pcieWidthMax)) }
 if ((Mx $memA) -ge 90) { [void]$verd.Add(('메모리 사용 최고 {0}% - 램 부족으로 끊김 가능' -f (Mx $memA))) }
 # 응답이 하나도 없으면(100% 손실) 핑 차단이거나 연결 끊김 → 불안정과 구분
+# 120번 넘게 재므로 한 번 손실(1% 미만)은 공유기 특성일 수 있어 제외 (웹 판정과 같음)
 if ($ping.gw -and $ping.gw.loss -ge 100) { [void]$verd.Add('게임 중 게이트웨이 핑 응답 없음 - 공유기·스위치가 핑을 막았거나 연결 문제(게임이 정상이면 핑 차단)') }
-elseif ($ping.gw -and ($ping.gw.loss -ge 2 -or ($ping.gw.avg -gt 5))) {  # 120번 넘게 재므로 한 번 손실(1% 미만)은 공유기 특성일 수 있어 제외 (웹 판정과 같음) [void]$verd.Add(('게임 중 게이트웨이 핑 이상(평균 {0}ms, 손실 {1}%) - 매장 안 네트워크 문제' -f $ping.gw.avg, $ping.gw.loss)) }
+elseif ($ping.gw -and ($ping.gw.loss -ge 2 -or ($ping.gw.avg -gt 5))) { [void]$verd.Add(('게임 중 게이트웨이 핑 이상(평균 {0}ms, 손실 {1}%) - 매장 안 네트워크 문제' -f $ping.gw.avg, $ping.gw.loss)) }
 if ($ping.ext -and $ping.ext.loss -ge 100) { [void]$verd.Add('게임 중 외부(KT DNS) 핑 응답 없음 - 방화벽의 핑 차단 또는 인터넷 끊김(게임이 정상이면 핑 차단)') }
 elseif ($ping.ext -and ($ping.ext.loss -ge 2 -or $ping.ext.spikes -ge 3)) { $sp = ''; if ($null -ne $ping.ext.spikes) { $sp = (', 튐 {0}회' -f $ping.ext.spikes) }; [void]$verd.Add(('게임 중 외부 핑 불안정(손실 {0}%{1})' -f $ping.ext.loss, $sp)) }
 if (-not $verd.Count) { [void]$verd.Add('측정 중 눈에 띄는 문제가 없어요') }
@@ -379,7 +422,7 @@ $result = [ordered]@{
   fps = $fps; gpuBusyPct = $gpuBusyRatio; bottleneck = $bottle
   cpu = [ordered]@{ avg = (Avg $cpuA); max = (Mx $cpuA); coreAvg = (Avg $coreA); coreMax = (Mx $coreA); clockStart = $clkStart; clockEnd = $clkEnd }
   gpu = $gpu; mem = [ordered]@{ avg = (Avg $memA); max = (Mx $memA) }; ping = $ping
-  tl = [ordered]@{ clk = [object[]]$clkA; fps = [object[]]$fpsTl; ftMax = [object[]]$ftMaxTl; cpu = [object[]]$cpuA; core = [object[]]$coreA; gpu = [object[]]$gpuUse; temp = [object[]]$nvT; mem = [object[]]$memA; gw = [object[]]@($tl | ForEach-Object { $_.gw }); ext = [object[]]@($tl | ForEach-Object { $_.ext }) }
+  tl = [ordered]@{ vram = [object[]]$nvM; power = [object[]]$nvP; clk = [object[]]$clkA; fps = [object[]]$fpsTl; ftMax = [object[]]$ftMaxTl; cpu = [object[]]$cpuA; core = [object[]]$coreA; gpu = [object[]]$gpuUse; temp = [object[]]$nvT; mem = [object[]]$memA; gw = [object[]]@($tl | ForEach-Object { $_.gw }); ext = [object[]]@($tl | ForEach-Object { $_.ext }) }
   verdicts = [object[]]$verd
 }
 
@@ -393,6 +436,10 @@ if ($fps) {
 if ($clkStart) { Say ('  CPU 실제 클럭: 처음 {0}MHz → 끝 {1}MHz' -f $clkStart, $clkEnd) }
 Say ('  CPU 평균 {0}% (가장 바쁜 코어 평균 {1}%) · 그래픽 평균 {2}% · 메모리 최고 {3}%' -f $result.cpu.avg, $result.cpu.coreAvg, $gpu.utilAvg, $result.mem.max)
 if ($gpu.tempMax) { Say ('  그래픽 온도 평균 {0}°C · 최고 {1}°C' -f $gpu.tempAvg, $gpu.tempMax) }
+if ($gpu.powerAvg) { $pl = ''; if ($gpu.powerLimit) { $pl = (' / 한도 {0}W' -f $gpu.powerLimit) }; Say ('  그래픽 전력 평균 {0}W · 최고 {1}W{2}' -f $gpu.powerAvg, $gpu.powerMax, $pl) }
+if ($gpu.vramUsedMax) { $vt = ''; if ($gpu.vramTotal) { $vt = (' / {0}MB' -f $gpu.vramTotal) }; Say ('  그래픽 메모리(VRAM) 최대 {0}MB{1}' -f $gpu.vramUsedMax, $vt) }
+if ($null -ne $gpu.powerCapPct) { Say ('  클럭 제한: 전력 한도 {0}% · 발열 {1}% · 하드웨어 감속 {2}% (측정 시간 중)' -f $gpu.powerCapPct, $gpu.thermalPct, $gpu.hwSlowPct) }
+if ($gpu.pcieWidth) { Say ('  PCIe: Gen{0} x{1} (최대 Gen{2} x{3}) · 드라이버 {4}' -f $gpu.pcieGen, $gpu.pcieWidth, $gpu.pcieGenMax, $gpu.pcieWidthMax, $gpu.driver) }
 function PingLine($label, $o) {
   if (-not $o) { return }
   if ($null -eq $o.avg) { Say ('  {0} 핑: 응답 없음 (손실 {1}%)' -f $label, $o.loss) Yellow }

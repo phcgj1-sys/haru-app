@@ -226,7 +226,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <section data-panel="game" class="stack" hidden>
     <div class="card stack">
       <div class="h2">실전 게임 테스트</div>
-      <p class="small muted">실제 게임을 하는 동안 <b>FPS·1% 최저 프레임·끊김</b>, CPU·그래픽 사용률, <b>CPU 실제 클럭</b>(전력 제한 PL1·발열로 떨어지는지), 그래픽 온도·클럭, 메모리, <b>게임 중 핑·패킷 손실</b>을 1초마다 기록해요. 사양표 추정이 아니라 그 좌석에서 실제로 나온 값이에요.</p>
+      <p class="small muted">실제 게임을 하는 동안 <b>FPS·1% 최저 프레임·끊김</b>, CPU·그래픽 사용률, <b>CPU 실제 클럭</b>(전력 제한 PL1·발열로 떨어지는지), 그래픽 온도·클럭, 메모리, <b>게임 중 핑·패킷 손실</b>을 1초마다 기록해요. NVIDIA 그래픽카드면 <b>nvidia-smi</b>로 전력·전력 한도, VRAM 사용량, 클럭 제한 이유(발열·전력·하드웨어 감속), PCIe 연결(x16/x8), 드라이버도 함께 재요. 사양표 추정이 아니라 그 좌석에서 실제로 나온 값이고, 넣을 때마다 아래 <b>실측 FPS 데이터</b>에 쌓여 게임 판정에 쓰여요.</p>
       <ol class="fixlist small">
         <li><b>game-test.bat</b>과 <b>game-test.ps1</b>을 같은 폴더에 두고 bat을 더블클릭해요. FPS 측정에 관리자 권한이 필요해서 허용 창이 떠요.</li>
         <li>측정 시간(1·2·5분)을 고르면 20초 뒤 "삑" 소리와 함께 측정이 시작돼요. 그동안 게임에 들어가서 <b>평소처럼 플레이</b>하세요(연습 모드·사용자 설정 게임도 좋아요).</li>
@@ -240,6 +240,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     </div>
     <p class="muted small card" id="gtEmpty">아직 실전 테스트 기록이 없어요.</p>
     <div class="gtwrap"><div class="list" id="gtList"></div><div id="gtDetail"></div></div>
+    <div class="card stack">
+      <div class="row between"><div class="h2">실측 FPS 데이터</div><span class="small muted" id="fpsDbCount"></span></div>
+      <p class="small muted">실전 테스트를 넣을 때마다 게임·그래픽카드·CPU·해상도별 실제 FPS가 쌓여요. 게임 판정·홈·좌석 보고서의 FPS는 이 데이터만 써요. 다른 매장이나 다른 PC와 파일로 주고받아 합칠 수 있어요.</p>
+      <div class="row"><button class="btn sm" id="fpsDbExport" type="button">데이터 파일 저장</button><label class="btn sm">데이터 파일 합치기<input type="file" id="fpsDbImport" accept=".json,application/json" hidden></label><button class="btn sm" id="fpsDbClear" type="button">모두 지우기</button></div>
+      <div class="tblwrap"><table id="fpsDbTbl"><thead><tr><th>게임</th><th>그래픽</th><th>CPU</th><th>해상도</th><th class="num">횟수</th><th class="num">평균 fps(중간값)</th><th class="num">1% 최저</th><th>마지막</th></tr></thead><tbody></tbody></table></div>
+    </div>
   </section>
 
   <!-- ========== 게임 판정 ========== -->
@@ -250,18 +256,15 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <span class="xs muted" id="rankSrc"></span>
       </div>
       <div class="row">
-        <label class="f">해상도
+        <label class="f">실측 해상도
           <select id="optRes"><option value="1080">1920×1080 (FHD)</option><option value="1440">2560×1440 (QHD)</option><option value="2160">3840×2160 (4K)</option></select>
-        </label>
-        <label class="f">그래픽 설정
-          <select id="optPreset"><option value="low">낮음</option><option value="mid" selected>중간</option><option value="high">높음</option></select>
         </label>
         <label class="f">목표 프레임
           <select id="optTarget"><option value="auto">모니터 주사율에 맞춤</option><option value="60">60</option><option value="144">144</option><option value="240">240</option></select>
         </label>
       </div>
       <div id="gameWarn"></div>
-      <p class="xs muted">예상 프레임(FPS)은 공식 요구 사양과 부품별 성능 점수(PassMark 근사치)로 계산한 <b>추정치</b>예요. 드라이버·발열·백그라운드 프로그램·맵·인원 수에 따라 ±30% 정도 달라질 수 있어요.</p>
+      <p class="xs muted">사양 판정은 공식 요구 사양 기준이에요. FPS는 계산한 예상치가 아니라 <b>실전 테스트(game-test.bat)로 실제 게임에서 잰 기록</b>만 보여 줘요 — 같은 그래픽카드+CPU 기록이 먼저, 없으면 같은 그래픽카드 기록(중간값). 실전 테스트를 할수록 데이터가 쌓여요.</p>
     </div>
     <div class="grid" id="gameGrid"></div>
   </section>

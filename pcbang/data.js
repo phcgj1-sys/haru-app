@@ -2,20 +2,17 @@
    - 순위: 게임트릭스 PC방 점유율(2026-11-08 일간). 더로그 주간 순위와 조금 다를 수 있음.
    - 요구 사양: 각 게임 공식 안내(라이엇·크래프톤·넥슨·블리자드·스마일게이트·엔씨소프트·로블록스) 기준. 바뀔 수 있음.
    - 부품 점수: PassMark G3D Mark / CPU Mark(전체·단일) 근사치(±10%). 상대 비교용.
-   - fps 보정값: g3060 = RTX 3060·1080p·중간 옵션에서 그래픽 한계 fps, c12400 = i5-12400에서 CPU 한계 fps, e/eHi = 그래픽 점수 대비 fps 곡선(저사양/고사양 쪽), cap = 게임 자체 프레임 상한.
-   2026-11 보정: 롤(노트북체크 UHD 630), 발로란트(UE5 전환 후 사용자 측정), 오버워치 2(엔비디아 발표·2024 측정), 배그(노트북체크·탐스하드웨어) 실측값에 맞춤. FC 온라인·서든어택·메이플·리니지 클래식은 공개 측정값이 없어 추정. */
+   - FPS 는 여기서 계산하지 않음: 실전 테스트(game-test.ps1) 실측 기록을 app.js 의 실측 FPS 데이터(pcbang_fpsdb_v1)로 쌓아 씀. */
 window.RANK_SOURCE = '순위·점유율: 게임트릭스 2026-11-08 일간 · 최신(11월 2주 주간): 배그가 발로란트·FC 온라인을 제치고 2위';
 window.GAMES = [
   { id: 'lol', rank: 1, name: '리그 오브 레전드', short: '롤', share: '34.1%',
     min: { os: 'win10', cpu: ['i3-530', 'A6-3650'], gpu: ['Intel HD 4600', 'HD 6570', 'GT 430'], ram: 2, vram: 1, storage: '16GB' },
     rec: { os: 'win11', cpu: ['i5-3300', 'Ryzen 3 1200'], gpu: ['GTX 560', 'HD 6950', 'Intel UHD 630'], ram: 4, vram: 2, storage: '16GB SSD' },
-    fpsBasis: '실측 보정', fps: { e: 0.45, g3060: 420, c12400: 280, x3d: 1.5, cap: null }, // 2026-11 대조: 12400급 실제 게임 215~305fps(다나와·벤더 측정), 7800X3D 385~620
     checks: ['라이엇 뱅가드(커널 안티치트) 필요 · Windows 10 빌드 19041 이상 · Windows 11은 TPM 2.0과 보안 부팅이 켜져 있어야 함(VAN9001/9003)', 'DirectX 11 기능 수준 11_0 필수(DX9 지원 종료, 부족하면 플레이 버튼이 비활성) · CPU가 SSE4.2를 지원해야 함'],
     src: 'support.riotgames.com 최소·권장 사양' },
   { id: 'val', rank: 2, name: '발로란트', short: '발로란트', share: '10.2%',
     min: { os: 'win10', cpu: ['Core 2 Duo E8400', 'Athlon 200GE'], gpu: ['Intel HD 4000', 'R5 230'], ram: 4, vram: 1, storage: '약 50GB' },
     rec: { os: 'win10', cpu: ['i5-9400F', 'Ryzen 5 2600X'], gpu: ['GTX 1050 Ti', 'R7 370', 'Arc A310'], ram: 4, vram: 1, storage: '약 50GB SSD' },
-    fpsBasis: '실측 보정', fps: { e: 0.7, g3060: 450, c12400: 340, x3d: 1.5, cap: null }, // 1080p 는 RTX 3060 이상이면 CPU 한계(RTX 5050 도 약 500), 12400 258~455·7800X3D 543~730
     recLabel: '고사양(144fps)',
     tiers: '공식: 최소 30fps · 권장(i3-4150/GT 730) 60fps · 고사양(i5-9400F/GTX 1050 Ti) 144fps 이상',
     checks: ['라이엇 뱅가드 필요 · Windows 11은 TPM 2.0과 보안 부팅(Secure Boot)이 켜져 있어야 함(VAN9001/9003 오류)', '공식 고사양 기준 = 144fps 이상 · CPU가 SSE4.2 또는 AVX 지원 · 2025-07 언리얼 엔진 5로 바뀌었지만 공식 사양은 그대로'],
@@ -23,50 +20,41 @@ window.GAMES = [
   { id: 'pubg', rank: 3, name: '배틀그라운드', short: '배그', share: '9.1%',
     min: { os: 'win10', cpu: ['i5-4430', 'FX-6300'], gpu: ['GTX 960', 'R7 370'], ram: 8, vram: 2, storage: '40GB' },
     rec: { os: 'win10', cpu: ['i5-6600K', 'Ryzen 5 1600'], gpu: ['GTX 1060 3GB', 'RX 580'], ram: 16, vram: 3, storage: '50GB SSD' },
-    fpsBasis: '실측 보정', fps: { e: 1.0, eHi: 1.5, g3060: 160, c12400: 210, x3d: 1.4, preset: { low: 1.2, mid: 1, high: 0.85 }, cap: null }, // 4060 울트라 113~152·중간 환산 146~196, 옵션 차이 작음(아주 낮음/중간 1.19, LaptopMedia)
-    fightFactor: 0.7, fightNote: '교전·핫드랍에서는 CPU 부담이 커져 평소의 약 70%로 떨어지는 경향. 실측 예: 14700F+RTX 5080에서 혼자 200 → 교전 140',
     checks: ['64비트 전용 · DirectX 11'],
     src: 'Steam 상점 페이지(app 578080)·pubg.com' },
   { id: 'fco', rank: 4, name: 'FC 온라인', short: 'FC 온라인', share: '8.1%',
     min: { os: 'win10', cpu: ['i3-2100', 'Athlon II X4 620'], gpu: ['GT 730', 'HD 7570'], ram: 4, vram: 1, storage: '40GB' },
     rec: { os: 'win10', cpu: ['i5-2550K', 'FX-6350'], gpu: ['GTX 460', 'HD 6870'], ram: 8, vram: 1, storage: '40GB' },
-    fps: { e: 0.8,  g3060: 320, c12400: 260, cap: null },
     checks: ['DirectX 11 · 넥슨 런처'],
     src: 'fconline.nexon.com 게임 가이드(공식 사양 표기)' },
   { id: 'ow', rank: 5, name: '오버워치 2', short: '오버워치', share: '5.6%',
     min: { os: 'win10', cpu: ['i3-2100', 'Phenom X3 8650'], gpu: ['GTX 650', 'HD 7750'], ram: 6, vram: 1, storage: '50GB' },
     rec: { os: 'win10', cpu: ['i7-4770', 'Ryzen 5 1600'], gpu: ['GTX 1060 6GB', 'R9 380'], ram: 8, vram: 3, storage: '50GB' },
-    fpsBasis: '실측 보정', fps: { e: 1.1, eHi: 1.6, g3060: 217, c12400: 340, x3d: 1.2, cap: 600 },
     checks: ['공식 CPU 표기가 "Core i3 / Core i7 / Ryzen 5"처럼 세대가 없어 대표 모델로 계산', '배틀넷 계정 · 일부 계정은 휴대폰 인증(SMS) 필요'],
     src: 'support.blizzard.com 오버워치 2 시스템 요구 사항' },
   { id: 'sa', rank: 6, name: '서든어택', short: '서든', share: '4.5%',
     min: { os: 'win10', cpu: ['Core 2 Duo E6300'], gpu: ['7600 GT'], ram: 2, storage: '40GB' },
     rec: { os: 'win10', cpu: ['i5-2500'], gpu: ['9600 GT'], ram: 8, storage: '40GB' },
-    fps: { e: 0.5, g3060: 500, c12400: 300, cap: 200 },
     checks: ['공식 사양은 기본 해상도·기본 옵션 기준(엔진이 가벼워 CPU 단일 코어 영향이 큼)', '게임 안 프레임 제한은 최대 200fps'],
     src: 'sa.nexon.com 설치 가이드' },
   { id: 'rbx', rank: 7, name: '로블록스', short: '로블록스', share: '4.0%',
     min: { os: 'win10', cpu: ['Core 2 Duo E8400'], gpu: ['GT 710'], ram: 2, storage: '300MB' },
     rec: { os: 'win10', cpu: ['i5-4460'], gpu: ['GTX 750 Ti'], ram: 8, storage: '1GB' },
-    fps: { e: 0.65, g3060: 340, c12400: 240, cap: 240 },
     checks: ['공식 권장 사양이 따로 없어 권장은 대표값 · DirectX 10 이상 그래픽 필요', '하이페리온 안티치트: 가상 머신에서 실행 불가', '체험(맵)마다 무게 차이가 아주 큼'],
     src: 'en.help.roblox.com 시스템 요구 사항' },
   { id: 'lin', rank: 8, name: '리니지 클래식', short: '리니지', share: '3.1%',
     min: { os: 'win10', cpu: ['i3-4130', 'Ryzen 3 1200'], gpu: ['GTX 1050 Ti', 'RX 580'], ram: 8, vram: 4, storage: 'SSD 40GB' },
     rec: { os: 'win11', cpu: ['i5-11400', 'Ryzen 5 5600'], gpu: ['GTX 1050 Ti', 'RX 580'], ram: 16, vram: 4, storage: 'SSD 40GB' },
-    fps: { e: 0.85,  g3060: 200, c12400: 160, cap: null },
     checks: ['공식 CPU 표기는 "인텔 4세대 / 라이젠 1000 이상(최소)", "인텔 11세대 / 라이젠 5000 이상(권장)" → 대표 모델로 계산', 'OpenGL 4.3 이상 · 퍼플(PURPLE) 런처 · SSD 필수'],
     src: 'lineageclassic.plaync.com 다운로드 페이지' },
   { id: 'maple', rank: 9, name: '메이플스토리', short: '메이플', share: '2.5%',
     min: { os: 'win10', cpu: ['Pentium E5200'], gpu: ['GT 430', 'HD 5670'], ram: 4, storage: '35GB' },
     rec: { os: 'win10', cpu: ['Pentium E5200'], gpu: ['GT 430', 'HD 5670'], ram: 8, storage: '35GB' },
-    fps: { e: 0.5, g3060: 400, c12400: 200, cap: null },
     checks: ['공식 안내는 권장 사양만 있음(펜티엄 듀얼코어 이상 · GT 430 이상) → 최소도 같은 값, RAM만 4GB로 계산', '2024-06-20부터 Windows 10 미만 지원 종료', '보스전·사냥터 이펙트가 많으면 CPU 단일 코어가 병목'],
     src: 'maplestory.nexon.com 다운로드·공지' },
   { id: 'la', rank: 10, name: '로스트아크', short: '로아', share: '1.7%',
     min: { os: 'win10', cpu: ['i3-10100', 'Ryzen 3 3100'], gpu: ['GTX 1050 Ti', 'RX 560'], ram: 16, vram: 4, storage: '110GB' },
     rec: { os: 'win10', cpu: ['i5-9400F', 'Ryzen 5 2600'], gpu: ['GTX 1660 Super', 'RX 6600'], ram: 16, vram: 6, storage: '110GB SSD' },
-    fps: { e: 0.75, g3060: 140, c12400: 150, cap: null },
     tiers: '공식: FHD 60Hz 최소/권장, QHD 권장(i5-11400/RTX 3060), UHD 권장(i5-12400/RTX 3080·RAM 32GB)',
     checks: ['공식 사양은 해상도별 60Hz 기준 · SSD 권장(110GB 여유)'],
     src: 'lostark.game.onstove.com 다운로드 페이지' }

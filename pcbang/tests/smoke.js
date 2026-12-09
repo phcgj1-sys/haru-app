@@ -74,7 +74,7 @@ const ok = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!
   ok(j.every(x => x[1] === 'rec'), '판정: RTX 3060 + i5-12400 + 16GB 는 10개 게임 모두 권장 충족');
   ok(j.find(x => x[0] === 'pubg')[2] === 'fail', '판정: UHD 630 + 8GB 는 배그 사양 부족');
   ok(j.find(x => x[0] === 'val')[3] === 'block' && j.find(x => x[0] === 'lol')[3] === 'block' && j.find(x => x[0] === 'pubg')[3] === 'rec', '판정: Win11 보안 부팅 꺼짐 → 롤·발로란트만 설정 때문에 실행 불가(배그는 그대로)');
-  ok(j.every(x => typeof x[4] === 'number' && x[4] > 0), '판정: 모든 게임 예상 FPS 숫자');
+  ok(j.every(x => x[4] === undefined), '판정: 예상 FPS 계산 없음(실측 데이터만 사용)');
 
   // 3. 점검 프로그램 결과 붙여넣기(악성 HTML 차단 포함)
   const nat = { v: 2, seat: 23, computer: 'PC-023', time: '2026-11-20 10:00', cpu: 'Intel(R) Core(TM) i5-12400F', cores: '<img src=x onerror=alert(1)>', gpus: [{ name: 'NVIDIA GeForce RTX 3060', vram: 12 }], hz: 60, monitorMaxHz: 144, ramGB: 16, os: 'win11', power: '균형 조정', pings: [{ name: 'gw', host: '192.168.0.1', isGateway: true, sent: 20, recv: 20, loss: 0, avg: 0.5 }] };
@@ -132,7 +132,7 @@ const ok = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!
   await page.evaluate(c => { document.querySelector('#gtPaste').value = c; document.querySelector('#gtImport').click(); }, 'PCBANGG1:' + b64(g2)); await page.waitForTimeout(300);
   const d2 = await page.innerText('#gtDetail');
   ok(/CPU 클럭 저하 \(5,300→3,600MHz\)/.test(d2) && await page.$('#gtcClk') !== null, '실전 테스트: CPU 클럭 저하 판정·클럭 그래프');
-  ok(/같은 부품 예상\(1440p, 측정 화면 2560×1440\)/.test(d2), '실전 테스트: 측정 해상도 기준 예상치');
+  ok(!/예상/.test(d2), '실전 테스트: 계산한 예상치 없이 실측만 표시');
 
   // 빈 실전 결과는 목록에서 '정상'이 아니라 '판단 불가'
   await page.evaluate(c => { document.querySelector('#gtPaste').value = c; document.querySelector('#gtImport').click(); }, 'PCBANGG1:' + b64({ v: 1, kind: 'game', time: '2026-11-20 14:05' }));
@@ -158,14 +158,14 @@ const ok = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!
   for (const t of ['home', 'game', 'games', 'log', 'dev', 'fix']) { await page.click(`[data-tab="${t}"]`); await page.waitForTimeout(100); }
   ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, '모바일: 가로 넘침 없음');
 
-  const fl = await page.evaluate(() => [window.__pcbang.fpsLabel(58, 144)[1], window.__pcbang.fpsLabel(60, 144)[1]]);
-  ok(!/60fps 이상/.test(fl[0]) && /60fps 이상/.test(fl[1]), '프레임 표시: 58fps 를 60fps 이상으로 부르지 않음');
+  const fl = await page.evaluate(() => [window.__pcbang.fpsLabel(58, 144), window.__pcbang.fpsLabel(150, 144), window.__pcbang.fpsLabel(25, 60)].map(x => x[0]));
+  ok(fl.join() === 'warn,ok,bad', '실측 fps 표시: 목표 미만 보통·이상 정상·30 미만 나쁨 (' + fl.join() + ')');
 
-  const capL = await page.evaluate(() => window.__pcbang.fpsLabel(200, 240, 200));
-  ok(capL[0] === 'ok' && /게임 자체 제한/.test(capL[1]), '프레임 표시: 서든 200fps 제한을 어려움으로 부르지 않음');
 
-  const fightL = await page.evaluate(() => [window.__pcbang.fpsLabel(162, 144, null, 0.7), window.__pcbang.fpsLabel(220, 144, null, 0.7)]);
-  ok(fightL[0][0] === 'warn' && fightL[1][0] === 'ok', '프레임 표시: 배그 교전 중 목표 미달이면 유지 예상이라 하지 않음');
+
+
+
+
 
   const hzC = await page.evaluate(() => { const P = window.__pcbang; return [P.chkHz({ hz: 60 }, { monitorMaxHz: 60 })[0], P.chkHz({ hz: 60 }, { monitorMaxHz: 144 })[0], P.chkHz({}, { hz: 144 })[0], P.chkHz({ hz: 60 }, {})[0]]; });
   ok(hzC.join() === 'ok,bad,ok,', '체크리스트 주사율: 원래 60Hz 정상·144Hz 모니터 60Hz 불량·점검 프로그램 Hz 사용·모르면 직접 확인 (' + hzC.join() + ')');
@@ -173,14 +173,14 @@ const ok = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!
   const fx = await page.evaluate(() => { const t = q => (window.__pcbang.fixSearch(q)[0] || {}).t || ''; return { pubg: t('pubg'), ow: t('overwatch'), on: t('안켜짐'), snd: t('소리 안나요'), fr: t('배그 프레임'), van: t('van9003'), v81: t('VAN81') }; });
   ok(/BattlEye/.test(fx.pubg) && /배틀넷/.test(fx.ow) && /실행|시작/.test(fx.on) && /헤드셋/.test(fx.snd) && /프레임/.test(fx.fr) && /9003/.test(fx.van) && /-81/.test(fx.v81), '문제 해결 검색: 영어 게임 이름·일상 표현·게임+증상 (' + Object.values(fx).map(x => x.slice(0, 8)).join(' / ') + ')');
 
-  const lab = await page.evaluate(() => { const P = window.__pcbang, G = window.GAMES; const val = G.find(g => g.id === 'val'), sa = G.find(g => g.id === 'sa'); return [P.levelOf(val, { level: 'rec' })[1], P.fpsText(sa, { fps: 200 }), P.fpsText(sa, { fps: 150 })]; });
-  ok(/고사양/.test(lab[0]) && lab[1] === '200+' && lab[2] === '약 150', '판정 문구 공용: 발로란트 고사양 충족·서든 200+ (' + lab.join(' / ') + ')');
+  const lab = await page.evaluate(() => { const P = window.__pcbang, G = window.GAMES; return [P.levelOf(G.find(g => g.id === 'val'), { level: 'rec' })[1]]; });
+  ok(/고사양/.test(lab[0]), '판정 문구 공용: 발로란트 고사양 충족 (' + lab[0] + ')');
 
   const igc = await page.evaluate(() => { const f = c => (window.__pcbang.igpuFromCpu(c) || {}).name || null; return [f('Intel(R) Core(TM) Ultra 5 245K'), f('Intel(R) Core(TM) Ultra 5 245KF'), f('AMD Ryzen 5 7500F 6-Core Processor'), f('AMD Ryzen 5 7600 6-Core Processor')]; });
   ok(/울트라 245/.test(igc[0]) && igc[1] === null && igc[2] === null && /2CU/.test(igc[3]), '내장 그래픽 추정: 코어 울트라 245K 있음·245KF·7500F 없음·7600 2CU');
 
-  const cpuOrd = await page.evaluate(() => { const P = window.__pcbang, pubg = window.GAMES.find(g => g.id === 'pubg'), gm = P.matchGpu('RTX 5090'); const f = c => P.judge(pubg, { gpu: gm, cpu: P.matchCpu(c), ram: 32, vram: 32, src: {}, hz: 240 }, { res: '1080', preset: 'low', target: 'auto' }).fps; return [f('Ryzen 7 7800X3D'), f('i7-14700'), f('i5-12400')]; });
-  ok(cpuOrd[0] > cpuOrd[1] && cpuOrd[1] > cpuOrd[2], '배그 CPU 순서: 7800X3D > 14700 > 12400 (' + cpuOrd.join(' / ') + ')');
+
+
 
   // 7. 웹 결과 파일 이름이 점검 프로그램 결과(seat-23.txt)와 겹치지 않음
   const ctx2 = await browser.newContext({ acceptDownloads: true }); const p3 = await ctx2.newPage();
@@ -373,14 +373,31 @@ const ok = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!
     ok(/^566\.03/.test(dv[0]) && dv[1] === '31.0.24027.1012', '드라이버 표시: NVIDIA 566.03, AMD 그대로 (' + dv.join(' / ') + ')');
   }
 
-  // FPS 보정(2026-11 공개 측정 대조): 기준 조합 예상치가 측정 범위 ±30% 안, CPU 순서(13400 은 12400 보다 조금만 빠름)
+  // 실측 FPS 데이터: 같은 그래픽+CPU 기록 중간값을 먼저, 없으면 같은 그래픽(CPU 다름), 없으면 없음
   {
-    const cal = await page.evaluate(() => { const P = window.__pcbang, G = window.GAMES; const f = (id, c, g, pre) => P.judge(G.find(x => x.id === id), { gpu: P.matchGpu(g), cpu: P.matchCpu(c), ram: 32, vram: 12, src: {}, hz: 240 }, { res: '1080', preset: pre || 'mid', target: 'auto' }).fps;
-      return { lol: f('lol', 'i5-12400', 'RTX 4060'), pubg: f('pubg', 'i5-12400', 'RTX 4060'), val: f('val', 'i5-12400', 'RTX 3060'), valX: f('val', 'Ryzen 7 7800X3D', 'RTX 4070 Super', 'low'), r13: P.cpuGameRel(P.matchCpu('i5-13400')) };
-    });
-    const inR = (v, lo, hi) => v >= lo * 0.7 && v <= hi * 1.3;
-    ok(inR(cal.lol, 215, 305) && inR(cal.pubg, 146, 196) && inR(cal.val, 258, 455) && inR(cal.valX, 543, 730) && cal.r13 < 1.15, 'FPS 보정: 롤 ' + cal.lol + '·배그 ' + cal.pubg + '·발로 ' + cal.val + '/' + cal.valX + ' 측정 범위 안, 13400 ×' + cal.r13.toFixed(2));
+    const pD = await (await browser.newContext()).newPage(); pD.on('pageerror', e => errs.push(e.message));
+    await pD.goto(URL + '#game'); await pD.waitForTimeout(200);
+    const mk = (seat, cpu, avg) => 'PCBANGG1:' + b64({ v: 1, kind: 'game', seat, time: '2026-12-09 12:0' + seat, app: 'TslGame.exe', cpuName: cpu, gpuName: 'NVIDIA GeForce RTX 4060', resH: 1080, fps: { avg, low1: avg * 0.6 }, cpu: {}, gpu: {}, tl: {} });
+    await pD.evaluate(c => { document.querySelector('#gtPaste').value = c; document.querySelector('#gtImport').click(); }, [mk(1, 'Intel(R) Core(TM) i5-12400F', 180), mk(2, 'Intel(R) Core(TM) i5-12400F', 200), mk(3, 'Intel(R) Core(TM) i5-12400F', 190), mk(4, 'Intel(R) Core(TM) i7-14700F', 260)].join('\n'));
+    await pD.waitForTimeout(250);
+    const lk = await pD.evaluate(() => { const P = window.__pcbang; const sp = c => ({ gpu: P.matchGpu('RTX 4060'), cpu: P.matchCpu(c) }); const a = P.fpsLookup('pubg', sp('i5-12400'), '1080'), b2 = P.fpsLookup('pubg', sp('Ryzen 5 5600X'), '1080'), c2 = P.fpsLookup('val', sp('i5-12400'), '1080'); return [a && a.avg, a && a.exact, b2 && b2.n, b2 && b2.exact, c2]; });
+    ok(lk[0] === 190 && lk[1] === true && lk[2] === 4 && lk[3] === false && lk[4] === null, '실측 FPS: 같은 그래픽+CPU 중간값 190, CPU 다르면 같은 그래픽 4회, 기록 없으면 없음 (' + lk.join() + ')');
+    await pD.context().close();
   }
+
+  // PowerShell 스크립트 괄호·따옴표 짝 (주석 # 이 줄 중간에서 코드를 지워 문법 오류가 나는 실수 방지)
+  {
+    const fs = require('fs');
+    const check = f => { const t = fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8').replace(/@'[\s\S]*?'@|@"[\s\S]*?"@/g, ''); const st = []; let ins = null;
+      for (let i = 0; i < t.length; i++) { const c = t[i];
+        if (ins) { if (c === ins) { if (t[i + 1] === ins) { i++; continue; } ins = null; } else if (ins === '"' && c === '`') i++; continue; }
+        if (c === '#') { const j = t.indexOf('\n', i); i = j < 0 ? t.length : j; continue; }
+        if (c === "'" || c === '"') { ins = c; continue; }
+        if ('({['.includes(c)) st.push(c); else if (')}]'.includes(c)) { if (st.pop() !== '({['[')}]'.indexOf(c)]) return false; } }
+      return !st.length && !ins; };
+    ok(check('pc-check.ps1') && check('game-test.ps1'), 'PowerShell: pc-check.ps1·game-test.ps1 괄호·따옴표 짝 맞음');
+  }
+
 
   // 10. 웹 인터넷 측정: 전부 503(차단 페이지)이면 '좋아요'가 아님, 1.1.1.1 하나만 막혀도 '불안정'이 아님
   for (const [label, handler, expectOk] of [
