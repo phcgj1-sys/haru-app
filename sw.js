@@ -1,5 +1,5 @@
 // 하루 학습 — 오프라인용 서비스 워커. 파일을 바꾸면 VERSION을 올리세요(scratchpad gen_sw.py가 올려 줘요).
-const VERSION = 'haru-v70';
+const VERSION = 'haru-v71';
 // 한 번 연 앱 파일은 이 캐시에 두고, 버전이 바뀌어도 지우지 않아요. 열 때마다 뒤에서 새 파일을 받아 바꿔 둬요.
 const APPCACHE = 'haru-app';
 const FONTCACHE = 'haru-fonts';
@@ -111,6 +111,7 @@ const FILES = [
   "./plan/data/script.js",
   "./plan/data/sheets.js",
   "./plan/data/sql.js",
+  "./plan/data/stock.js",
   "./plan/data/th.js",
   "./plan/data/tools.js",
   "./plan/data/winpc.js",
@@ -134,6 +135,10 @@ const FILES = [
   "./sheets/lessons.js",
   "./sql/index.html",
   "./sql/lessons.js",
+  "./stock/data/daily.csv",
+  "./stock/data/intraday_5m.csv",
+  "./stock/index.html",
+  "./stock/lessons.js",
   "./sum/data/agent.js",
   "./sum/data/ai.js",
   "./sum/data/auto.js",
@@ -167,6 +172,7 @@ const FILES = [
   "./sum/data/script.js",
   "./sum/data/sheets.js",
   "./sum/data/sql.js",
+  "./sum/data/stock.js",
   "./sum/data/th.js",
   "./sum/data/tools.js",
   "./sum/data/winpc.js",
