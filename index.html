@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0F0F10" media="(prefers-color-scheme: dark)">
 <title>하루 학습</title>
-<meta name="description" content="하루 15분, 매일. 외국어·생활 기초·일과 도구·AI까지 40가지 학습 앱을 한곳에서. 수업·퀴즈·해설·복습을 휴대폰 앱처럼.">
+<meta name="description" content="하루 15분, 매일. 외국어·생활 기초·일과 도구·AI까지 43가지 학습 앱을 한곳에서. 수업·퀴즈·해설·복습을 휴대폰 앱처럼.">
 <meta property="og:title" content="하루 학습">
-<meta property="og:description" content="하루 15분, 매일. 외국어·생활 기초·일과 도구·개발과 AI까지 40가지 학습 앱을 한곳에서. 수업·퀴즈·해설·복습을 휴대폰 앱처럼.">
+<meta property="og:description" content="하루 15분, 매일. 외국어·생활 기초·일과 도구·개발과 AI까지 43가지 학습 앱을 한곳에서. 수업·퀴즈·해설·복습을 휴대폰 앱처럼.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
 <link rel="manifest" href="manifest.webmanifest">
@@ -116,7 +116,7 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 <div class="app">
   <div class="hd"><h1>하루 학습</h1><button type="button" class="fsbtn" id="fsbtn" aria-label="글자 크기 바꾸기 (지금: 보통)">가<span>가</span></button></div>
   <p class="fsmsg" id="fsmsg" role="status" aria-live="polite" hidden></p>
-  <p class="sub">하루 15분, 매일. 40가지 앱을 한곳에서.</p>
+  <p class="sub">하루 15분, 매일. 43가지 앱을 한곳에서.</p>
   <nav class="seg" aria-label="학습 방식 고르기"><a href="index.html" aria-current="page"><b>앱별 학습</b><span>앱마다 모든 수업</span></a><a href="plan/index.html"><b>20시간 계획</b><span>핵심 20% · 10세션</span></a><a href="sum/index.html"><b>핵심 요약</b><span>전체를 10분에</span></a></nav>
   <section class="today" id="today" aria-labelledby="td-h" hidden>
     <div class="td-ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="15.5"/><circle class="fg" id="td-arc" cx="18" cy="18" r="15.5"/></svg><span id="td-fire"></span></div>
@@ -158,6 +158,9 @@ body{word-break:keep-all;overflow-wrap:anywhere}
     <a class="card" href="writing/index.html"><span class="ic" style="background:#1A73E8">글</span><span><div class="t">AI로 글쓰기</div><div class="s">6단계 30수업 · 모음 35 · 생활 글 → 일 글 → 긴 글 → 다듬기</div></span></a>
     <a class="card" href="focus/index.html"><span class="ic" style="background:#6D28D9">시간</span><span><div class="t">시간·할 일 관리</div><div class="s">6단계 30수업 · 모음 32 · 할 일 모으기 → 우선순위 → 하루 계획 → 집중 → 습관·주간 점검 → 도구와 클로드</div></span></a>
     <a class="card" href="recipe/index.html"><span class="ic" style="background:#A0522D">요리</span><span><div class="t">셰프 유튜브 레시피 50</div><div class="s">8단계 50수업 · 모음 30 · 한식 20(김대석) → 중식 10(이연복) → 일식 20(정호영)</div></span></a>
+    <a class="card" href="laundry/index.html"><span class="ic" style="background:#2563EB">세탁</span><span><div class="t">세탁 고수 되기</div><div class="s">5단계 26수업 · 모음 26 · 세탁설 채널 요약 · 냄새·세제 → 표백제 → 세탁기·건조기 → 니트·패딩·이불 → 누런 때·얼룩·신발</div></span></a>
+    <a class="card" href="fix/index.html"><span class="ic" style="background:#9A3412">수리</span><span><div class="t">셀프 수리와 공구 사용법</div><div class="s">6단계 26수업 · 모음 26 · 철물박사 TV 채널 요약 · 공구 → 나사·벽 고정 → 수전·배수 → 변기·욕실 → 문·창문·벽 → 전기 소품</div></span></a>
+    <a class="card" href="car/index.html"><span class="ic" style="background:#374151">차</span><span><div class="t">자동차 고장 원인과 정비</div><div class="s">6단계 28수업 · 모음 25 · 자동차의모든것 채널 요약 · 소모품 → 엔진 진동·소음 → 하체·부식 → 에어컨·냄새 → 배터리·타이어·브레이크 → 하이브리드·LPG·겨울</div></span></a>
   </div>
   <h2 class="h2 grp">일과 도구</h2>
   <div class="grid">
@@ -257,7 +260,7 @@ body{word-break:keep-all;overflow-wrap:anywhere}
       lsr.hidden=hits.length===0; empty.hidden=shownApps>0||hits.length>0; }
     function countShown(){ return document.querySelectorAll('a.card:not([hidden])').length; }
   })();
-  var KEYS={'cap/index.html':'ai_capstone_study_v1','llm/index.html':'ai_llm_scratch_study_v1','mm/index.html':'ai_multimodal_study_v1','gen/index.html':'ai_gen_audio_study_v1','nlp/index.html':'ai_nlp_study_v1','rl/index.html':'ai_rl_study_v1','cv/index.html':'ai_cv_study_v1','found/index.html':'ai_found_math_study_v1','re/index.html':'ai_reverse_eng_study_v1','ml/index.html':'ai_ml_dl_study_v1','claude/index.html':'claude_study_v1','excel/index.html':'excel_study_v1','sheets/index.html':'sheets_study_v1','listen/index.html':'listen_study_v1','basics/index.html':'basics_study_v1','media/index.html':'media_study_v1','writing/index.html':'writing_study_v1','money/index.html':'money_study_v1','homepage/index.html':'homepage_study_v1','youtube/index.html':'youtube_study_v1','github/index.html':'github_study_v1','linux/index.html':'linux_slack_study_v1','ai/index.html':'ai_llm_eng_study_v1','tools/index.html':'ai_tools_mcp_study_v1','agent/index.html':'ai_agent_eng_study_v1','auto/index.html':'ai_autonomy_study_v1','multi/index.html':'ai_multiagent_study_v1','infra/index.html':'ai_infra_ops_study_v1','safety/index.html':'ai_safety_align_study_v1','winpc/index.html':'winpc_study_v1','network/index.html':'network_study_v1','script/index.html':'script_study_v1','py/index.html':'py_study_v1','stock/index.html':'stock_study_v1','sql/index.html':'sql_study_v1','focus/index.html':'focus_study_v1','recipe/index.html':'chef_recipe_study_v1'};
+  var KEYS={'cap/index.html':'ai_capstone_study_v1','llm/index.html':'ai_llm_scratch_study_v1','mm/index.html':'ai_multimodal_study_v1','gen/index.html':'ai_gen_audio_study_v1','nlp/index.html':'ai_nlp_study_v1','rl/index.html':'ai_rl_study_v1','cv/index.html':'ai_cv_study_v1','found/index.html':'ai_found_math_study_v1','re/index.html':'ai_reverse_eng_study_v1','ml/index.html':'ai_ml_dl_study_v1','claude/index.html':'claude_study_v1','excel/index.html':'excel_study_v1','sheets/index.html':'sheets_study_v1','listen/index.html':'listen_study_v1','basics/index.html':'basics_study_v1','media/index.html':'media_study_v1','writing/index.html':'writing_study_v1','money/index.html':'money_study_v1','homepage/index.html':'homepage_study_v1','youtube/index.html':'youtube_study_v1','github/index.html':'github_study_v1','linux/index.html':'linux_slack_study_v1','ai/index.html':'ai_llm_eng_study_v1','tools/index.html':'ai_tools_mcp_study_v1','agent/index.html':'ai_agent_eng_study_v1','auto/index.html':'ai_autonomy_study_v1','multi/index.html':'ai_multiagent_study_v1','infra/index.html':'ai_infra_ops_study_v1','safety/index.html':'ai_safety_align_study_v1','winpc/index.html':'winpc_study_v1','network/index.html':'network_study_v1','script/index.html':'script_study_v1','py/index.html':'py_study_v1','stock/index.html':'stock_study_v1','sql/index.html':'sql_study_v1','focus/index.html':'focus_study_v1','recipe/index.html':'chef_recipe_study_v1','laundry/index.html':'laundry_study_v1','fix/index.html':'fix_study_v1','car/index.html':'car_study_v1'};
   var OWNK={}; Object.keys(KEYS).forEach(function(h){ OWNK[KEYS[h]]=1; });
   function ownKey(k){ return !!k && (k.indexOf('haru_')===0 || OWNK[k]===1); }
   /* HUB3 */ (function(){ var any=false; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(ownKey(k)&&k!=='haru_prefs_v1'&&k!=='haru_hub_v1'){ any=true; break; } } }catch(e){} var g=document.getElementById('startguide'); if(g&&!any&&!location.hash) g.open=true; })();
